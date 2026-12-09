@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Security Assessment Report — {{ engagement.client }} — {{ mission.name }}</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #666; } }
+  body { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; color: #1a1a1a; font-size: 10pt; line-height: 1.45; max-width: 1000px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 22pt; margin: 0 0 4px; } h2 { font-size: 14pt; border-bottom: 2px solid #b91c1c; padding-bottom: 4px; margin-top: 28px; page-break-after: avoid; }
+  h3 { font-size: 11pt; margin: 18px 0 6px; page-break-after: avoid; }
+  .cover { border-left: 6px solid #b91c1c; padding: 12px 18px; margin-bottom: 18px; background: #fafafa; }
+  .muted { color: #666; } .small { font-size: 8.5pt; } code, .mono { font-family: "JetBrains Mono", Menlo, monospace; font-size: 8.5pt; word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 9pt; } th, td { border: 1px solid #ddd; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #f3f3f3; }
+  .sev { display: inline-block; padding: 1px 7px; border-radius: 3px; color: #fff; font-size: 8pt; font-weight: 600; text-transform: uppercase; }
+  .critical { background: #7f1d1d; } .high { background: #dc2626; } .medium { background: #ea580c; } .low { background: #ca8a04; } .info { background: #64748b; }
+  .finding { border: 1px solid #ddd; border-radius: 4px; padding: 10px 14px; margin: 12px 0; page-break-inside: avoid; }
+  .kpis { display: flex; gap: 10px; flex-wrap: wrap; } .kpi { border: 1px solid #ddd; border-radius: 4px; padding: 8px 14px; min-width: 110px; }
+  .kpi b { display: block; font-size: 16pt; }
+  .note { background: #fff7ed; border: 1px solid #fed7aa; padding: 8px 12px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="cover">
+  <h1>Security Assessment Report</h1>
+  <div><b>{{ engagement.client }}</b> — {{ mission.name }}</div>
+  <div class="muted small">Engagement: {{ engagement.name }} · Authorization ref: {{ engagement.authorization_ref }}
+    · Window: {{ engagement.starts_at.strftime('%Y-%m-%d') }} → {{ engagement.ends_at.strftime('%Y-%m-%d') }}
+    · Approved by {{ engagement.approved_by }} · Generated {{ generated_at.strftime('%Y-%m-%d %H:%M UTC') }}</div>
+  <div class="muted small">Mission status: {{ mission.status.value }} · Classification: CONFIDENTIAL</div>
+</div>
+
+<h2>1. Executive Summary</h2>
+<div class="kpis">
+  {% for s in ['critical','high','medium','low','info'] %}<div class="kpi"><span class="sev {{ s }}">{{ s }}</span><b>{{ sev_counts.get(s, 0) }}</b></div>{% endfor %}
+  <div class="kpi">Validated<b>{{ validated|length }}</b></div>
+  <div class="kpi">Attack paths<b>{{ paths|length }}</b></div>
+  {% if risk %}<div class="kpi">Posture score<b>{{ risk.posture_score }}</b></div>{% endif %}
+</div>
+{% if executive_summary %}
+  <div style="white-space: pre-wrap; margin-top: 10px;">{{ executive_summary }}</div>
+  <p class="muted small">Narrative drafted with LLM assistance from the structured results in this report and reviewed against them; all figures above are computed directly from recorded evidence.</p>
+{% else %}
+  <p style="margin-top:10px">The assessment recorded <b>{{ findings|length }}</b> findings across <b>{{ hosts|length }}</b> hosts,
+  <b>{{ services|length }}</b> services and <b>{{ urls|length }}</b> live web applications.
+  {% if validated %}<b>{{ validated|length }}</b> findings were confirmed by non-destructive validation under human approval.{% endif %}
+  {% if risk %}Priority bands: P1 {{ risk.bands.P1 }}, P2 {{ risk.bands.P2 }}, P3 {{ risk.bands.P3 }}, P4 {{ risk.bands.P4 }}.{% endif %}</p>
+{% endif %}
+{% if risk and risk.top %}
+<h3>Top remediation priorities</h3>
+<table><tr><th>#</th><th>Finding</th><th>Risk</th><th>Priority</th></tr>
+{% for t in risk.top[:10] %}<tr><td>{{ loop.index }}</td><td>{{ t.title }}</td><td>{{ t.risk }}</td><td>{{ t.priority }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+
+<h2>2. Scope and Authorization</h2>
+<p>Authorized contact: {{ engagement.authorized_contact }}. Active reconnaissance: <b>{{ 'permitted' if engagement.allow_active_recon else 'not permitted' }}</b>.
+Active validation: <b>{{ 'permitted with per-task human approval' if engagement.allow_active_validation else 'not permitted' }}</b>.
+Rate limit: {{ engagement.rate_limit_rps }} req/s.{% if engagement.authorization_doc_sha256 %} Authorization document SHA-256: <code>{{ engagement.authorization_doc_sha256 }}</code>.{% endif %}</p>
+<table><tr><th>Type</th><th>Value</th><th>Criticality</th><th>Status</th></tr>
+{% for s in scope %}<tr><td>{{ s.kind.value }}</td><td class="mono">{{ s.value }}</td><td>{{ s.criticality }}</td><td>{{ 'EXCLUDED' if s.excluded else 'in scope' }}</td></tr>{% endfor %}
+</table>
+
+<h2>3. Methodology and Execution Record</h2>
+<table><tr><th>Agent</th><th>Action</th><th>Status</th><th>Attempts</th><th>Duration</th><th>Summary</th></tr>
+{% for t in tasks %}<tr><td>{{ t.agent }}</td><td>{{ t.action }}</td><td>{{ t.status.value }}</td><td>{{ t.attempts }}</td>
+<td>{{ (t.duration_ms or 0) // 1000 }}s</td><td class="small">{{ (t.result.get('summary') or t.result.get('skip_reason') or t.error or '')|string|truncate(220) }}</td></tr>{% endfor %}
+</table>
+{% if unavailable %}
+<h3>Integrations unavailable during this assessment</h3>
+<div class="note small">The following integrations did not run. No results are reported for them, and the absence of findings in these areas is <b>not</b> evidence of absence of weaknesses.</div>
+<table><tr><th>Integration</th><th>Reason</th></tr>{% for name, reason in unavailable %}<tr><td>{{ name }}</td><td class="small">{{ reason }}</td></tr>{% endfor %}</table>
+{% endif %}
+{% if approvals %}
+<h3>Human approval checkpoints</h3>
+<table><tr><th>Action</th><th>Targets</th><th>Status</th><th>Decided by</th><th>When</th></tr>
+{% for a in approvals %}<tr><td>{{ a.action }}</td><td class="small mono">{{ a.targets|join(', ')|truncate(200) }}</td><td>{{ a.status.value }}</td><td>{{ a.decided_by or '—' }}</td><td>{{ a.decided_at.strftime('%Y-%m-%d %H:%M') if a.decided_at else '—' }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+
+{% if paths %}
+<h2>4. Attack Paths</h2>
+<p class="small muted">Paths are computed from recorded findings. Edges marked inferred represent standard attacker progression assumptions rather than observed evidence.</p>
+{% for p in paths[:8] %}
+<h3>Path {{ loop.index }} → {{ p.attributes.objective }} <span class="muted small">(score {{ p.attributes.score }}, probability {{ p.attributes.probability }}, inferred edges {{ p.attributes.inferred_edges }})</span></h3>
+<ol class="small">{% for s in p.attributes.steps %}<li>[{{ s.kind }}] {{ s.label }}</li>{% endfor %}</ol>
+{% endfor %}
+{% endif %}
+
+<h2>5. Detailed Findings</h2>
+{% for f in findings %}
+<div class="finding">
+  <div><span class="sev {{ f.severity.value }}">{{ f.severity.value }}</span> <b>{{ f.title }}</b></div>
+  <table class="small">
+    <tr><th style="width:150px">Target</th><td class="mono">{{ f.target }}</td></tr>
+    <tr><th>Category</th><td>{{ f.category }} · source: {{ f.source_agent }} / {{ f.tool }}{% if f.corroborated_by %} · corroborated by {{ f.corroborated_by|join(', ') }}{% endif %}</td></tr>
+    <tr><th>Status / confidence</th><td>{{ f.status.value }} · {{ '%.0f'|format(f.confidence * 100) }}%</td></tr>
+    {% if f.risk_score is not none %}<tr><th>Risk</th><td>{{ f.risk_score }} ({{ f.risk_rationale.get('priority') }}) — impact {{ f.risk_rationale.get('impact') }} × likelihood {{ f.risk_rationale.get('likelihood') }}</td></tr>{% endif %}
+    {% if f.cve_ids %}<tr><th>CVE</th><td>{{ f.cve_ids|join(', ') }}{% if f.cvss %} · CVSS {{ f.cvss }}{% endif %}{% if f.epss %} · EPSS {{ '%.3f'|format(f.epss) }}{% endif %}{% if f.kev %} · <b>CISA KEV</b>{% endif %}</td></tr>{% endif %}
+    {% if f.cwe_ids %}<tr><th>CWE</th><td>{{ f.cwe_ids|join(', ') }}</td></tr>{% endif %}
+    {% if f.attack_techniques %}<tr><th>ATT&amp;CK</th><td>{{ f.attack_techniques|join(', ') }}</td></tr>{% endif %}
+    <tr><th>Description</th><td style="white-space: pre-wrap">{{ f.description|truncate(1500) }}</td></tr>
+    <tr><th>Remediation</th><td>{{ f.remediation }}</td></tr>
+    {% if f.validation and f.validation.get('result') %}<tr><th>Validation</th><td>{{ f.validation.result }} at {{ f.validation.checked_at }} (approval {{ f.validation.approval_id }})</td></tr>{% endif %}
+    <tr><th>Evidence</th><td class="small">{% for eid in f.evidence_ids %}{% set ev = evidence.get(eid) %}{% if ev %}<div>{{ ev.tool }} · {{ ev.created_at.strftime('%Y-%m-%d %H:%M:%S') }} · sha256 <span class="mono">{{ ev.sha256 }}</span>{% if ev.command %}<br><span class="mono muted">{{ ev.command|truncate(240) }}</span>{% endif %}</div>{% endif %}{% else %}—{% endfor %}</td></tr>
+    {% if f.references %}<tr><th>References</th><td class="small">{% for r in f.references[:5] %}<div class="mono">{{ r }}</div>{% endfor %}</td></tr>{% endif %}
+  </table>
+</div>
+{% else %}<p>No findings were recorded.</p>{% endfor %}
+
+{% if techniques %}
+<h2>6. MITRE ATT&amp;CK Mapping and Detection Coverage</h2>
+<table><tr><th>Technique</th><th>Name</th><th>Tactics</th><th>Detection</th><th>Linked findings</th></tr>
+{% for t in techniques %}<tr><td>{{ t.identifier }}</td><td>{{ t.attributes.get('name') or '—' }}</td><td class="small">{{ (t.attributes.get('tactics') or [])|join(', ') }}</td>
+<td>{{ t.attributes.get('detection_status', 'not assessed') }}</td><td>{{ (t.attributes.get('finding_ids') or [])|length }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+
+{% if conflicts %}
+<h2>7. Conflicting Results and Resolution</h2>
+<table><tr><th>Subject</th><th>Resolution</th></tr>{% for c in conflicts %}<tr><td>{{ c.subject }}</td><td class="small">{{ c.resolution }}</td></tr>{% endfor %}</table>
+{% endif %}
+
+<h2>Appendix A. Evidence Integrity</h2>
+<p class="small">All raw tool outputs are stored write-once and content-addressed by SHA-256. Hashes above can be re-verified via the platform's evidence API. The platform audit log is hash-chained and append-only.</p>
+</body>
+</html>
