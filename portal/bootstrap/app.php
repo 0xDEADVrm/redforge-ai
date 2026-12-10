@@ -15,6 +15,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias(['redforge' => EnsureRedforgeSession::class]);
+        // Behind the Caddy reverse proxy (public deployment) trust X-Forwarded-* so URLs and cookies use HTTPS.
+        if ($proxies = env('TRUSTED_PROXIES')) {
+            $middleware->trustProxies(at: $proxies === '*' ? '*' : explode(',', $proxies));
+        }
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->render(function (RedforgeApiException $e, Request $request) {

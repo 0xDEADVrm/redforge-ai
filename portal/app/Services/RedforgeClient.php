@@ -45,7 +45,9 @@ class RedforgeClient
     {
         $req = Http::baseUrl(config('redforge.api_url'))
             ->timeout(config('redforge.timeout'))
-            ->acceptJson();
+            ->acceptJson()
+            // Lets the API's login lockout see the real client IP instead of the portal container's.
+            ->withHeaders(['X-Forwarded-For' => request()->ip() ?? '']);
         return $auth && $this->token ? $req->withToken($this->token) : $req;
     }
 

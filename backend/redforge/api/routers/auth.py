@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...governance.audit import audit
 from ...models import User
+from ...security import lockout
 from ...security.auth import create_token, current_user, get_db, hash_password, require, verify_password
 from ..schemas import LoginIn, UserIn, UserPatch, to_dict
 
@@ -13,12 +14,19 @@ router = APIRouter(prefix="/api", tags=["auth"])
 
 
 @router.post("/auth/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
+def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    if wait := lockout.retry_after(body.username, ip):
+        audit(db, body.username[:80], "auth.login_locked", "user", None, None, {"ip": ip})
+        raise HTTPException(429, f"too many failed attempts; try again in {wait} seconds",
+                            headers={"Retry-After": str(wait)})
     user = db.execute(select(User).where(User.username == body.username)).scalar_one_or_none()
     if not user or not user.is_active or not verify_password(body.password, user.password_hash):
-        audit(db, body.username[:80], "auth.login_failed", "user", None, None, {})
+        lockout.record_failure(body.username, ip)
+        audit(db, body.username[:80], "auth.login_failed", "user", None, None, {"ip": ip})
         raise HTTPException(401, "invalid credentials")
-    audit(db, user.username, "auth.login", "user", user.id, None, {})
+    lockout.clear(body.username)
+    audit(db, user.username, "auth.login", "user", user.id, None, {"ip": ip})
     return {"access_token": create_token(user), "token_type": "bearer",
             "user": to_dict(user, exclude={"password_hash"})}
 

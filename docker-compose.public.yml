@@ -1,0 +1,45 @@
+# Public deployment behind Caddy with automatic HTTPS.
+#   docker compose -f docker-compose.yml -f docker-compose.public.yml up -d --build
+# Only Caddy publishes ports (80/443); every other service is reachable only on the internal network.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      REDFORGE_DOMAIN: ${REDFORGE_DOMAIN:?set REDFORGE_DOMAIN in .env}
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:?set PORTAL_DOMAIN in .env}
+      EDGE_USER: ${EDGE_USER:-}
+      EDGE_PASSWORD_HASH: ${EDGE_PASSWORD_HASH:-}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [frontend, portal]
+
+  api:
+    ports: !reset []
+    environment:
+      REDFORGE_PUBLIC_BASE_URL: https://${REDFORGE_DOMAIN}
+      REDFORGE_CORS_ORIGINS: https://${REDFORGE_DOMAIN}
+      # The API is only reachable from Caddy → nginx / portal on the internal network.
+      FORWARDED_ALLOW_IPS: "*"
+
+  worker:
+    environment:
+      REDFORGE_PUBLIC_BASE_URL: https://${REDFORGE_DOMAIN}
+
+  frontend:
+    ports: !reset []
+
+  portal:
+    ports: !reset []
+    environment:
+      APP_URL: https://${PORTAL_DOMAIN}
+      TRUSTED_PROXIES: "*"
+      SESSION_SECURE_COOKIE: "true"
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

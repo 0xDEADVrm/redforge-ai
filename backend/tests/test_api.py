@@ -142,3 +142,18 @@ def test_campaign_never_collects_credentials(client, users):
     page = client.get(rec["link"].split("8000", 1)[1])
     assert page.status_code == 200 and "<form" not in page.text.lower() and "<input" not in page.text.lower()
     assert client.get(f"/api/campaigns/{cid}", headers=op).json()["recipients"][0]["clicked_at"]
+
+
+def test_login_lockout_after_repeated_failures(client, users):
+    from redforge.security import lockout
+    lockout.reset_all()
+    try:
+        for _ in range(lockout.USER_LIMIT):
+            assert client.post("/api/auth/login", json={"username": "view1", "password": "wrong-password-000"}).status_code == 401
+        r = client.post("/api/auth/login", json={"username": "view1", "password": "view1-password-xyz"})
+        assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0   # correct password refused while locked
+        assert client.post("/api/auth/login", json={"username": "ana1", "password": "ana1-password-xyz"}).status_code == 200
+        audit_actions = [a["action"] for a in client.get("/api/audit", headers=users["admin"]).json()[:3]]
+        assert "auth.login_locked" in audit_actions
+    finally:
+        lockout.reset_all()

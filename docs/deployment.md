@@ -1,0 +1,157 @@
+# Public deployment on your own domain
+
+This guide puts REDFORGE AI on the internet at your own domain with automatic HTTPS:
+
+| URL | Serves |
+|---|---|
+| `https://redforge.varmaa.me` | React command center, plus its API and live WebSocket feed |
+| `https://portal.varmaa.me` | Laravel operations portal |
+
+Caddy is the only container that publishes ports (80 and 443). PostgreSQL, Redis, the API, the worker, nginx and
+the portal are reachable only on the internal Docker network. The interactive API docs (`/docs`) are not exposed.
+
+> [!CAUTION]
+> This is an offensive-security platform holding client findings and evidence. Before you expose it, read
+> [Hardening](#hardening). If only you and your team need access, a private VPN such as Tailscale is safer than a
+> public site.
+
+## 1. Get a server
+
+Any Linux VPS works: Hetzner, DigitalOcean, Vultr, AWS Lightsail, or a home server with ports 80 and 443 forwarded.
+
+- 2 vCPU and 4 GB RAM minimum (8 GB if you run Ollama on it)
+- Ubuntu 24.04 / Debian 12 or later
+- A public IPv4 address (IPv6 is optional)
+
+Install Docker:
+
+```bash
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker $USER && newgrp docker
+```
+
+> Scans run from this server's IP address. Make sure your engagement's rules of engagement allow testing from it,
+> and that your hosting provider's acceptable-use policy allows security testing.
+
+## 2. Point DNS at the server
+
+At your DNS provider for `varmaa.me`, create two records:
+
+| Type | Name | Value | TTL |
+|---|---|---|---|
+| A | `redforge` | `<server IPv4>` | 300 |
+| A | `portal` | `<server IPv4>` | 300 |
+
+Add matching `AAAA` records only if the server has working IPv6. If you use Cloudflare, set both records to
+**DNS only** (grey cloud) so Caddy can obtain certificates directly.
+
+Check propagation:
+
+```bash
+dig +short redforge.varmaa.me
+dig +short portal.varmaa.me
+```
+
+## 3. Open the firewall
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw allow 443/udp      # HTTP/3
+sudo ufw enable
+```
+
+Port 80 must be reachable, because Let's Encrypt uses it for the HTTP-01 challenge and Caddy redirects it to HTTPS.
+
+## 4. Configure and start
+
+```bash
+git clone https://github.com/0xDEADVrm/redforge-ai && cd redforge-ai
+./scripts/init-secrets.sh                 # prints the admin password; save it
+cp .env.example .env
+nano .env
+```
+
+In `.env`, set:
+
+```ini
+POSTGRES_PASSWORD=<long random value>
+REDFORGE_DOMAIN=redforge.varmaa.me
+PORTAL_DOMAIN=portal.varmaa.me
+ACME_EMAIL=<your email, for certificate expiry notices>
+```
+
+Then start it:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.public.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.public.yml logs -f caddy   # watch certificates being issued
+```
+
+After about a minute, open `https://redforge.varmaa.me` and `https://portal.varmaa.me`, and sign in as `admin`.
+
+Tip: `alias rf='docker compose -f docker-compose.yml -f docker-compose.public.yml'`, then use `rf ps` and `rf logs`.
+
+## 5. First steps after going live
+
+1. Sign in as `admin`, open **Settings → Users** and create personal accounts. Give each person the lowest role
+   they need: viewer, analyst, operator or approver.
+2. Change the admin password, or disable the bootstrap admin once you have another admin account.
+3. Check that **Settings → Audit → Verify chain** reports the chain as intact.
+
+## Hardening
+
+Built in:
+
+| Control | Where |
+|---|---|
+| HTTPS only: HTTP redirects to HTTPS, HSTS for a year, HTTP/2 and HTTP/3 | Caddy |
+| Security headers: `X-Frame-Options DENY`, `nosniff`, `no-referrer`, a CSP on the command center | Caddy and nginx |
+| Login lockout: 5 failures per username or 20 per IP in 15 minutes returns `429`, and every lockout is audited | API (shared through Redis) |
+| Portal login throttling: 10 attempts per minute | Laravel |
+| Secure, HttpOnly, SameSite cookies; encrypted portal sessions | Laravel |
+| Session tokens redacted from access logs (`?token=REDACTED`) | Caddy and nginx |
+| Database, Redis, API and worker not published | Compose override |
+| Non-root containers; secrets supplied as Docker secrets | Images and Compose |
+
+Recommended extras:
+
+- **Second gate in front of the login page.** In `deploy/Caddyfile`, uncomment the `basic_auth` block, then add
+  this to `.env`:
+
+  ```bash
+  EDGE_USER=redforge
+  EDGE_PASSWORD_HASH=$(docker compose -f docker-compose.yml -f docker-compose.public.yml exec caddy caddy hash-password --plaintext 'a-long-passphrase')
+  ```
+
+  Restart Caddy afterwards. Browsers then ask for this password before the app loads.
+- **Restrict by source IP** if you work from fixed addresses. Add this inside each site block in the Caddyfile:
+
+  ```
+  @blocked not remote_ip 203.0.113.10 198.51.100.0/24
+  respond @blocked 403
+  ```
+
+- **Keep it updated:** `git pull && rf up -d --build`.
+- **Back up** the database and the `rfdata` volume, as described in [operations.md](operations.md#backup).
+
+## Updating
+
+```bash
+cd redforge-ai
+git pull
+docker compose -f docker-compose.yml -f docker-compose.public.yml up -d --build
+```
+
+Certificates renew automatically. They are stored in the `caddy_data` volume, so keep that volume between deploys.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Caddy logs `challenge failed` or `no such host` | DNS doesn't point at this server yet, port 80 is blocked, or Cloudflare proxying is on. Check `dig` and the firewall |
+| Browser shows a certificate warning | Certificates are still being issued. Check `rf logs caddy` |
+| `429 too many failed attempts` | The lockout is working. Wait for the time in the message, or clear all lockouts with `docker compose -f docker-compose.yml -f docker-compose.public.yml exec redis sh -c "redis-cli --scan --pattern 'redforge:login:*' \| xargs -r redis-cli del"` |
+| Live indicator stays grey | WebSocket blocked by an upstream proxy or CDN. Use DNS-only mode on Cloudflare |
+| Portal links use `http://` | `APP_URL` or `TRUSTED_PROXIES` is missing. Use the public override file |

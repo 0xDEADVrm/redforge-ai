@@ -1,0 +1,45 @@
+# REDFORGE AI public entry point. Caddy obtains and renews Let's Encrypt certificates automatically.
+{
+	email {$ACME_EMAIL}
+}
+
+(hardening) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	# Optional extra gate in front of the login page: uncomment and set a bcrypt hash
+	# (docker compose exec caddy caddy hash-password). Recommended for a public deployment.
+	# basic_auth {
+	# 	{$EDGE_USER} {$EDGE_PASSWORD_HASH}
+	# }
+	log {
+		output stdout
+		# The WebSocket URL carries the session JWT as ?token=…; never write it to logs.
+		format filter {
+			wrap console
+			fields {
+				request>uri query {
+					replace token REDACTED
+				}
+			}
+		}
+	}
+}
+
+# React command center (also proxies /api, /api/ws and /t to the FastAPI backend)
+{$REDFORGE_DOMAIN} {
+	import hardening
+	reverse_proxy frontend:80
+}
+
+# Laravel operations portal
+{$PORTAL_DOMAIN} {
+	import hardening
+	reverse_proxy portal:8080
+}
