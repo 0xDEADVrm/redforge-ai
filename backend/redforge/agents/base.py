@@ -23,7 +23,7 @@ from ..core.evidence import store_evidence
 from ..core.memory import SharedMemory
 from ..core.messages import Envelope, MsgType
 from ..governance.audit import audit
-from ..governance.policy import (ActionClass, PolicyViolation, engagement_permits, rate_limiter,
+from ..governance.policy import (ActionClass, CapabilityDenied, PolicyViolation, check_capabilities, engagement_permits, rate_limiter,
                                  requires_human_approval)
 from ..governance.scope import ScopeGuard
 from ..llm.router import LLMUnavailable, complete
@@ -64,6 +64,7 @@ class AgentContext:
         self.guard = guard
         self.memory = SharedMemory(db, mission.id, engagement.id, agent.name, task.id)
         self.unavailable: list[dict] = []
+        self.restricted: list[dict] = []
         self.evidence_ids: list[str] = []
         self.followups: list[TaskRequest] = []
         self.tool_runs: list[dict] = []
@@ -90,6 +91,19 @@ class AgentContext:
             audit(self.db, actor, "tool.denied", "tool", name, self.engagement.id,
                   {"targets": targets, "reason": why, "task_id": self.task.id})
             raise PolicyViolation(why)
+        # 3b. Granular engagement capabilities (tool- and option-level). A deliberate restriction, not an
+        #     error: the call is skipped, audited and reported, and the agent continues with what is allowed.
+        try:
+            check_capabilities(self.engagement, name, options)
+        except CapabilityDenied as exc:
+            audit(self.db, actor, "tool.denied", "tool", name, self.engagement.id,
+                  {"targets": targets[:50], "reason": str(exc), "capability": exc.capability, "task_id": self.task.id})
+            self.restricted.append({"tool": name, "capability": exc.capability, "reason": str(exc)})
+            send(self.db, Envelope(mission_id=self.mission.id, sender=self.agent.name, recipient="orchestrator",
+                                   msg_type=MsgType.CAPABILITY_RESTRICTED, subject=f"{name} restricted by engagement",
+                                   task_id=self.task.id, payload={"tool": name, "capability": exc.capability,
+                                                                  "reason": str(exc)}))
+            return None
         # 4. Human approval for active validation, bound to exact targets
         if requires_human_approval(tool.action_class):
             appr = self.db.get(Approval, self.task.approval_id) if self.task.approval_id else None

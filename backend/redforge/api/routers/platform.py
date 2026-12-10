@@ -56,6 +56,15 @@ def agents(db: Session = Depends(get_db), _: User = Depends(require("read"))):
     return out
 
 
+@router.get("/capabilities")
+def capabilities(_: User = Depends(require("read"))):
+    """Registry of granular per-engagement capabilities and the tools each one governs."""
+    from ...governance.policy import CAPABILITIES, TOOL_CAPABILITY
+    return [{"key": c.key, "label": c.label, "description": c.description, "group": c.group,
+             "action_class": c.action_class.value, "default": c.default,
+             "tools": sorted(t for t, k in TOOL_CAPABILITY.items() if k == c.key)} for c in CAPABILITIES.values()]
+
+
 @router.get("/tools")
 def tools(_: User = Depends(require("read"))):
     return inventory()

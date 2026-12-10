@@ -104,7 +104,8 @@ def plan_mission(db: Session, mission_id: str, actor: str) -> Mission:
     db.commit()
     result = orch.run(ctx, "plan", {})
     plan_task.status = TaskStatus.partial if ctx.unavailable else TaskStatus.succeeded
-    plan_task.result = {"summary": result.summary, "unavailable": ctx.unavailable, "llm_unavailable": ctx.llm_unavailable}
+    plan_task.result = {"summary": result.summary, "unavailable": ctx.unavailable, "restricted": ctx.restricted,
+                        "llm_unavailable": ctx.llm_unavailable}
     plan_task.finished_at = utcnow()
     plan_task.duration_ms = int((plan_task.finished_at - _aware(plan_task.started_at)).total_seconds() * 1000)
     m.plan = {"tasks": [{"id": key_to_id[s["key"]], **{k: s[k] for k in ("key", "agent", "action", "depends", "rationale", "skip_reason")}}
@@ -279,7 +280,8 @@ def run_task(task_id: str) -> None:
             guard.assert_authorized()
             result = agent.run(ctx, t.action, t.params or {})
             t.status = TaskStatus.partial if ctx.unavailable else TaskStatus.succeeded
-            t.result = {"summary": result.summary, "unavailable": ctx.unavailable, "tools": ctx.tool_runs,
+            t.result = {"summary": result.summary, "unavailable": ctx.unavailable, "restricted": ctx.restricted,
+                        "tools": ctx.tool_runs,
                         "evidence": ctx.evidence_ids, "analyses": len(ctx.analyses),
                         "llm_unavailable": ctx.llm_unavailable}
             t.error = None

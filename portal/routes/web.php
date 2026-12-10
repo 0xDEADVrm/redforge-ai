@@ -20,6 +20,7 @@ Route::middleware('redforge')->group(function () {
     Route::get('/engagements', [EngagementController::class, 'index'])->name('engagements.index');
     Route::get('/engagements/{id}', [EngagementController::class, 'show'])->name('engagements.show');
     Route::post('/engagements/{id}/decision', [EngagementController::class, 'decide'])->name('engagements.decide');
+    Route::post('/engagements/{id}/capabilities', [EngagementController::class, 'capabilities'])->name('engagements.capabilities');
     Route::post('/engagements/{id}/check-scope', [EngagementController::class, 'checkScope'])->name('engagements.check-scope');
 
     Route::get('/missions', [MissionController::class, 'index'])->name('missions.index');

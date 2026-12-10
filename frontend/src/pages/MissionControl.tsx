@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, fmt, LiveEvent, useApi, useEvents } from "../api";
 import { PageTitle, useApp } from "../App";
 import Analyst from "../components/Analyst";
+import { CapabilityPanel, CapabilityPicker } from "../components/Capabilities";
 import { Badge, Button, Drawer, Empty, ErrorBox, Field, inputCls, KV, Mono, Panel, Status, Table, Tabs } from "../components/ui";
 
 const SCOPE_KINDS = ["domain", "wildcard_domain", "ip", "cidr", "url", "aws_account", "azure_subscription", "gcp_project", "ad_domain", "email_domain"];
@@ -12,12 +13,13 @@ function EngagementForm({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState({ name: "", client: "", authorization_ref: "", authorized_contact: "", starts_at: day(0), ends_at: day(14),
     allow_active_recon: false, allow_active_validation: false, rate_limit_rps: 5, notes: "" });
   const [scope, setScope] = useState([{ kind: "domain", value: "", excluded: false, criticality: 3 }]);
+  const [caps, setCaps] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
       await api("/api/engagements", { method: "POST", json: { ...f, starts_at: new Date(f.starts_at).toISOString(), ends_at: new Date(f.ends_at).toISOString(),
-        scope: scope.filter((s) => s.value.trim()) } });
+        scope: scope.filter((s) => s.value.trim()), capabilities: caps } });
       onDone();
     } catch (x: any) { setErr(x.message); }
   };
@@ -55,6 +57,7 @@ function EngagementForm({ onDone }: { onDone: () => void }) {
         ))}
         <Button small onClick={() => setScope([...scope, { kind: "domain", value: "", excluded: false, criticality: 3 }])}>+ scope entry</Button>
       </div>
+      <CapabilityPicker value={caps} onChange={setCaps} recon={f.allow_active_recon} validation={f.allow_active_validation} />
       <Field label="Notes / rules of engagement"><textarea className={inputCls} rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
       <Button type="submit" variant="primary">Create draft engagement</Button>
       <p className="text-[11px] text-zinc-600">A different user with the approver role must approve the engagement before any mission can run.</p>
@@ -93,7 +96,7 @@ function Engagements() {
               ["Active recon", e.allow_active_recon ? "authorized" : "no"], ["Active validation", e.allow_active_validation ? "authorized (per-task approval)" : "no"],
               ["Rate limit", `${e.rate_limit_rps} req/s`], ["Created / approved", `${e.created_by} / ${e.approved_by ?? "—"}`],
             ]} />
-            <div className="space-y-1">
+            <div className="space-y-3"><div className="space-y-1">
               {e.scope.map((s: any) => (
                 <div key={s.id} className="flex items-center gap-2 text-xs">
                   <Badge cls={s.excluded ? "bg-red-950 text-red-300 ring-red-800" : "bg-ink-700 text-zinc-300 ring-ink-600"}>{s.excluded ? "EXCLUDE" : s.kind}</Badge>
@@ -101,6 +104,7 @@ function Engagements() {
                 </div>
               ))}
             </div>
+            <CapabilityPanel engagement={e} canEdit={can("engagement.create")} onChanged={reload} /></div>
           </div>
         </Panel>
       ))}
@@ -145,7 +149,7 @@ function Approvals() {
 
 const MSG_COLORS: Record<string, string> = {
   finding: "text-orange-300", observation: "text-sky-300", task_request: "text-fuchsia-300", approval_required: "text-amber-300",
-  conflict: "text-red-300", integration_unavailable: "text-zinc-500", analysis: "text-emerald-300", task_status: "text-zinc-300", task_assigned: "text-zinc-500",
+  conflict: "text-red-300", integration_unavailable: "text-zinc-500", capability_restricted: "text-amber-300", analysis: "text-emerald-300", task_status: "text-zinc-300", task_assigned: "text-zinc-500",
 };
 
 function MissionDetail({ id }: { id: string }) {
@@ -217,6 +221,7 @@ function MissionDetail({ id }: { id: string }) {
                 <span className="text-zinc-200">{x.subject}</span>
                 {(x.msg_type ?? x.type) === "analysis" && x.payload?.text && <div className="mt-1 whitespace-pre-wrap font-sans text-zinc-400">{x.payload.text.slice(0, 800)}</div>}
                 {(x.msg_type ?? x.type) === "integration_unavailable" && <div className="text-zinc-600">{x.payload?.reason}</div>}
+                {(x.msg_type ?? x.type) === "capability_restricted" && <div className="text-amber-400/70">{x.payload?.reason}</div>}
               </div>
             ))}
             {!all.length && <Empty>No messages yet</Empty>}
@@ -227,6 +232,7 @@ function MissionDetail({ id }: { id: string }) {
         {sel && <>
           <KV rows={[["Status", <Status s={sel.status} />], ["Rationale", sel.rationale], ["Created by", sel.created_by], ["Attempts", `${sel.attempts}/${sel.max_attempts}`],
             ["Started", fmt.date(sel.started_at)], ["Duration", fmt.ms(sel.duration_ms)], ["Error", sel.error], ["Approval", sel.approval_id]]} />
+          {sel.result?.restricted?.length > 0 && <Panel title="Restricted by engagement capability">{sel.result.restricted.map((u: any, i: number) => <div key={i} className="text-xs"><b>{u.tool}</b>: <span className="text-zinc-500">{u.reason}</span></div>)}</Panel>}
           {sel.result?.unavailable?.length > 0 && <Panel title="Integrations unavailable">{sel.result.unavailable.map((u: any, i: number) => <div key={i} className="text-xs"><b>{u.integration}</b>: <span className="text-zinc-500">{u.reason}</span></div>)}</Panel>}
           {sel.result?.llm_unavailable && <div className="text-xs text-zinc-500">LLM analysis unavailable: {sel.result.llm_unavailable}</div>}
           <Panel title="Result"><pre className="overflow-x-auto whitespace-pre-wrap text-xs text-zinc-300">{JSON.stringify(sel.result, null, 2)}</pre></Panel>

@@ -27,6 +27,19 @@ class EngagementController extends Controller
         return back()->with('status', $data['approve'] ? 'Engagement approved.' : 'Engagement rejected.');
     }
 
+    public function capabilities(Request $request, RedforgeClient $api, string $id)
+    {
+        $data = $request->validate([
+            'key' => ['required', 'string', 'regex:/^[a-z_]{3,60}$/'],
+            'enable' => 'required|boolean',
+            'reason' => 'required|string|min:3|max:500',
+        ]);
+        $api->put("/api/engagements/{$id}/capabilities", [
+            'capabilities' => [$data['key'] => (bool) $data['enable']], 'reason' => $data['reason'],
+        ]);
+        return back()->with('status', 'Capability '.($data['enable'] ? 'enabled' : 'disabled').': '.$data['key'].'.');
+    }
+
     public function checkScope(Request $request, RedforgeClient $api, string $id)
     {
         $targets = collect(preg_split('/[\s,]+/', (string) $request->input('targets')))->filter()->take(50)->values()->all();

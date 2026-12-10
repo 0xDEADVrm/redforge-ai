@@ -171,4 +171,55 @@ class PortalTest extends TestCase
         $this->signedIn()->post('/missions/m1/analyst', ['question' => 'Summary?']);
         $this->get('/missions/m1/analyst')->assertOk()->assertSee('No AI answer.')->assertSee('ConnectError');
     }
+
+    private function engagement(string $status): array
+    {
+        return ['id' => 'e1', 'name' => 'Lab', 'client' => 'ACME', 'authorization_ref' => 'SOW-1', 'authorized_contact' => 'c@acme.test',
+            'starts_at' => '2026-12-01', 'ends_at' => '2026-12-31', 'status' => $status, 'allow_active_recon' => true,
+            'allow_active_validation' => false, 'rate_limit_rps' => 5, 'created_by' => 'bob', 'approved_by' => null,
+            'authorization_doc_sha256' => null, 'scope' => [],
+            'capabilities_effective' => [
+                'network_port_scan' => ['enabled' => true, 'setting' => true, 'default' => true, 'explicit' => false,
+                    'action_class' => 'active_recon', 'label' => 'Port & service scanning', 'description' => 'nmap',
+                    'group' => 'Network', 'blocked_by_class' => false],
+                'network_full_port_range' => ['enabled' => false, 'setting' => false, 'default' => false, 'explicit' => false,
+                    'action_class' => 'active_recon', 'label' => 'Full port range', 'description' => 'all ports',
+                    'group' => 'Network', 'blocked_by_class' => false],
+            ]];
+    }
+
+    public function test_draft_engagement_shows_approval_form_and_capabilities(): void
+    {
+        Http::fake([
+            self::API.'/api/engagements/e1/missions' => Http::response([]),
+            self::API.'/api/engagements/e1' => Http::response($this->engagement('draft')),
+        ]);
+        $this->signedIn('approver')->get('/engagements/e1')->assertOk()
+            ->assertSee('Approve')->assertSee('Port &amp; service scanning', false)
+            ->assertSee('Full port range')->assertSee('Enable')->assertSee('Disable');
+    }
+
+    public function test_approved_engagement_only_offers_switching_capabilities_off(): void
+    {
+        Http::fake([
+            self::API.'/api/engagements/e1/missions' => Http::response([]),
+            self::API.'/api/engagements/e1' => Http::response($this->engagement('approved')),
+        ]);
+        $page = $this->signedIn()->get('/engagements/e1')->assertOk()->assertSee('Disable');
+        $this->assertStringNotContainsString('>Enable<', $page->getContent());
+        $this->assertStringNotContainsString('name="approve"', $page->getContent());
+    }
+
+    public function test_capability_change_is_sent_as_put_with_reason(): void
+    {
+        Http::fake([self::API.'/api/engagements/e1/capabilities' => Http::response($this->engagement('approved'))]);
+        $this->signedIn()->from('/engagements/e1')
+            ->post('/engagements/e1/capabilities', ['key' => 'network_port_scan', 'enable' => '0', 'reason' => 'client request'])
+            ->assertRedirect('/engagements/e1');
+        Http::assertSent(fn (Request $r) => $r->method() === 'PUT'
+            && str_ends_with($r->url(), '/api/engagements/e1/capabilities')
+            && $r['capabilities'] === ['network_port_scan' => false] && $r['reason'] === 'client request');
+        $this->signedIn()->post('/engagements/e1/capabilities', ['key' => 'Bad Key!', 'enable' => '0', 'reason' => 'x'])
+            ->assertSessionHasErrors(['key', 'reason']);
+    }
 }

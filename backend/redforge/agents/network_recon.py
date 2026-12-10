@@ -3,6 +3,7 @@ from __future__ import annotations
 from ..models import AssetKind
 from .base import ActionSpec, AgentContext, BaseAgent
 from .common import RISKY_SERVICES, compact, url_for_service
+from ..governance.policy import capability_enabled
 
 
 class NetworkReconAgent(BaseAgent):
@@ -32,7 +33,8 @@ class NetworkReconAgent(BaseAgent):
         for i in range(0, len(targets), batch):
             res = ctx.tool("nmap", targets[i:i + batch], timeout=int(params.get("timeout", 1800)),
                            top_ports=params.get("top_ports", 1000), ports=params.get("ports"),
-                           scripts=params.get("scripts", ["ssl-cert", "http-title", "http-server-header"]))
+                           scripts=params.get("scripts", ["ssl-cert", "http-title", "http-server-header"])
+                           if capability_enabled(ctx.engagement, "network_nse_scripts") else [])
             if res is None:
                 break
             ev = [res.evidence_id]

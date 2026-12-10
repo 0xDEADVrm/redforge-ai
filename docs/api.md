@@ -13,11 +13,16 @@ Interactive OpenAPI docs are served at `/docs` by the running API. Every endpoin
 - `GET /api/engagements/{eid}`
 - `POST /api/engagements/{eid}/scope` [engagement.create]: add a scope or exclusion entry
 - `POST /api/engagements/{eid}/decision` [engagement.approve]: `{approve, comment}`; the creator can't approve
+- `PUT /api/engagements/{eid}/capabilities` [engagement.create]: `{capabilities: {key: bool}, reason}`. Enabling is allowed only while the engagement is a draft (so the approver signs off on it, `409` otherwise); switching off is allowed any time and applies from the next tool call. Audited as `engagement.capabilities_changed` with before/after and reason
+- Engagement responses include `capabilities` (explicit settings) and `capabilities_effective` (per key: `enabled`, `setting`, `default`, `action_class`, `blocked_by_class`, label, description). `POST /api/engagements` accepts `capabilities` too; switching on a capability whose action class isn't authorised returns `422`
 - `POST /api/engagements/{eid}/close`
 - `POST /api/engagements/{eid}/check-scope`: JSON array of targets → per-target scope decision with reason
 - `POST /api/engagements/{eid}/authorization-document`: upload the signed rules of engagement (stored as evidence)
 - `GET|POST /api/engagements/{eid}/artifacts` [artifact.upload]: logs, pcaps or Sigma rule archives (≤ 512 MB)
 - `GET /api/engagements/{eid}/missions`
+
+## Capabilities
+- `GET /api/capabilities`: the registry: key, label, group, action class, default, and which tools each one governs
 
 ## Missions
 - `GET /api/missions`, `POST /api/missions` [mission.create]: `{engagement_id, name, objective, options}`

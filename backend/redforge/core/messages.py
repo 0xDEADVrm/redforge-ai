@@ -21,6 +21,7 @@ class MsgType(str, enum.Enum):
     APPROVAL_REQUIRED = "approval_required"
     CONFLICT = "conflict"                 # orchestrator -> * : contradicting findings + resolution
     INTEGRATION_UNAVAILABLE = "integration_unavailable"
+    CAPABILITY_RESTRICTED = "capability_restricted"  # agent -> orchestrator : call skipped by engagement capability
     ANALYSIS = "analysis"                 # LLM-assisted reasoning output (never a finding)
 
 
@@ -60,6 +61,12 @@ class UnavailablePayload(BaseModel):
     reason: str
 
 
+class RestrictedPayload(BaseModel):
+    tool: str
+    capability: str
+    reason: str
+
+
 class AnalysisPayload(BaseModel):
     model: str | None
     provider: str | None
@@ -80,6 +87,7 @@ PAYLOAD_SCHEMAS: dict[MsgType, type[BaseModel]] = {
     MsgType.TASK_REQUEST: TaskRequestPayload,
     MsgType.TASK_STATUS: TaskStatusPayload,
     MsgType.INTEGRATION_UNAVAILABLE: UnavailablePayload,
+    MsgType.CAPABILITY_RESTRICTED: RestrictedPayload,
     MsgType.ANALYSIS: AnalysisPayload,
     MsgType.CONFLICT: ConflictPayload,
 }

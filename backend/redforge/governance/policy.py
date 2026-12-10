@@ -8,6 +8,7 @@ or lateral movement: such tools cannot be registered.
 from __future__ import annotations
 
 import enum
+from dataclasses import dataclass
 import threading
 import time
 from collections import defaultdict
@@ -42,6 +43,143 @@ def engagement_permits(engagement, cls: ActionClass) -> tuple[bool, str]:
         return (bool(engagement.allow_active_validation),
                 "active validation " + ("permitted" if engagement.allow_active_validation else "not authorized for this engagement"))
     return False, "unknown action class"
+
+
+# --------------------------------------------------------------------------- capabilities
+# Granular, per-engagement switches *inside* the action classes above. They can only narrow or
+# widen intensity within authorized, non-destructive testing: every capability still passes the
+# authorization window, scope allowlist, action-class permission and (for validation) human approval.
+# There is deliberately no capability for destructive exploitation, DoS, brute force, persistence,
+# evasion, credential capture or lateral movement.
+
+@dataclass(frozen=True)
+class Capability:
+    key: str
+    action_class: ActionClass
+    default: bool
+    label: str
+    description: str
+    group: str
+
+
+CAPABILITIES: dict[str, Capability] = {c.key: c for c in [
+    Capability("network_port_scan", ActionClass.ACTIVE_RECON, True, "Port & service scanning",
+               "nmap TCP connect scan of in-scope hosts (top 1000 ports, version intensity 5).", "Network"),
+    Capability("network_full_port_range", ActionClass.ACTIVE_RECON, False, "Full port range",
+               "Allow scanning more than 1,000 ports per host (up to all 65,535).", "Network"),
+    Capability("network_deep_fingerprint", ActionClass.ACTIVE_RECON, False, "Deep service fingerprinting",
+               "Allow nmap version intensity above 5 (up to 9): more probes per port, more accurate versions.", "Network"),
+    Capability("network_nse_scripts", ActionClass.ACTIVE_RECON, True, "Safe NSE scripts",
+               "Run nmap scripts from the platform's safe allowlist (banners, TLS, headers, SMB/SSH settings).", "Network"),
+    Capability("web_vuln_templates", ActionClass.ACTIVE_RECON, True, "Template-based detection",
+               "Nuclei detection templates (intrusive, DoS, fuzzing and brute-force templates are always excluded).", "Web"),
+    Capability("web_passive_scan", ActionClass.ACTIVE_RECON, True, "Passive web scanning",
+               "OWASP ZAP baseline (spider + passive rules) against in-scope web apps.", "Web"),
+    Capability("web_active_scan", ActionClass.ACTIVE_VALIDATION, True, "Active web scanning",
+               "ZAP active scan / Burp scan of specific URLs. Each run still needs human approval.", "Web"),
+    Capability("targeted_validation", ActionClass.ACTIVE_VALIDATION, True, "Targeted proof checks",
+               "Non-destructive single-request proof checks of suspected findings. Each run still needs human approval.",
+               "Validation"),
+    Capability("ad_directory_audit", ActionClass.ACTIVE_RECON, True, "AD directory audit",
+               "Read-only LDAP review of identity configuration (no password attempts, no ticket requests).", "Identity"),
+    Capability("cloud_config_audit", ActionClass.PASSIVE, True, "Cloud configuration audit",
+               "Read-only control-plane review of AWS/Azure/GCP with client-supplied read-only credentials.", "Cloud"),
+]}
+
+TOOL_CAPABILITY: dict[str, str] = {
+    "nmap": "network_port_scan", "nuclei": "web_vuln_templates", "zap_baseline": "web_passive_scan",
+    "zap_active": "web_active_scan", "burp": "web_active_scan", "http_validate": "targeted_validation",
+    "nuclei_validate": "targeted_validation", "ldap_ad": "ad_directory_audit",
+    "aws_audit": "cloud_config_audit", "azure_audit": "cloud_config_audit", "gcp_audit": "cloud_config_audit",
+}
+
+PORT_LIMIT_WITHOUT_FULL_RANGE = 1000
+VERSION_INTENSITY_WITHOUT_DEEP = 5
+
+
+class CapabilityDenied(PolicyViolation):
+    def __init__(self, capability: str, reason: str):
+        super().__init__(reason)
+        self.capability = capability
+
+
+def validate_capabilities(requested: dict | None) -> dict[str, bool]:
+    """Reject unknown keys and non-bool values; return only explicit settings."""
+    out: dict[str, bool] = {}
+    for k, v in (requested or {}).items():
+        if k not in CAPABILITIES:
+            raise ValueError(f"unknown capability '{k}'")
+        if not isinstance(v, bool):
+            raise ValueError(f"capability '{k}' must be true or false")
+        out[k] = v
+    return out
+
+
+def capability_enabled(engagement, key: str) -> bool:
+    """Effective state: the engagement's setting (or default) AND its action class being permitted."""
+    cap = CAPABILITIES[key]
+    stored = getattr(engagement, "capabilities", None) or {}
+    if not stored.get(key, cap.default):
+        return False
+    return engagement_permits(engagement, cap.action_class)[0]
+
+
+def effective_capabilities(engagement) -> dict[str, dict]:
+    stored = getattr(engagement, "capabilities", None) or {}
+    out = {}
+    for k, c in CAPABILITIES.items():
+        setting = stored.get(k, c.default)
+        class_ok, _ = engagement_permits(engagement, c.action_class)
+        out[k] = {"enabled": bool(setting and class_ok), "setting": bool(setting), "default": c.default,
+                  "explicit": k in stored, "action_class": c.action_class.value, "label": c.label,
+                  "description": c.description, "group": c.group,
+                  "blocked_by_class": bool(setting and not class_ok)}
+    return out
+
+
+def _count_ports(spec: str) -> int:
+    total = 0
+    for part in str(spec).replace(" ", "").split(","):
+        if not part:
+            continue
+        part = part.split(":", 1)[-1]  # T:80 / U:53 prefixes
+        if part == "-":
+            return 65535
+        if "-" in part:
+            lo, hi = part.split("-", 1)
+            lo_i, hi_i = int(lo or 1), int(hi or 65535)
+            if hi_i < lo_i:
+                raise PolicyViolation(f"invalid port range '{part}'")
+            total += hi_i - lo_i + 1
+        else:
+            int(part)
+            total += 1
+    return total
+
+
+def check_capabilities(engagement, tool_name: str, options: dict) -> None:
+    """Raise CapabilityDenied when this call needs a capability the engagement does not grant."""
+    key = TOOL_CAPABILITY.get(tool_name)
+    if key and not capability_enabled(engagement, key):
+        raise CapabilityDenied(key, f"capability '{key}' ({CAPABILITIES[key].label}) is disabled for this engagement")
+    if tool_name != "nmap":
+        return
+    o = options or {}
+    if not capability_enabled(engagement, "network_full_port_range"):
+        try:
+            n = _count_ports(o["ports"]) if o.get("ports") else int(o.get("top_ports", 1000))
+        except ValueError as exc:
+            raise PolicyViolation(f"invalid port specification: {exc}") from exc
+        if n > PORT_LIMIT_WITHOUT_FULL_RANGE:
+            raise CapabilityDenied("network_full_port_range",
+                                   f"{n} ports requested; more than {PORT_LIMIT_WITHOUT_FULL_RANGE} needs capability "
+                                   "'network_full_port_range'")
+    if int(o.get("version_intensity", 5)) > VERSION_INTENSITY_WITHOUT_DEEP and \
+            not capability_enabled(engagement, "network_deep_fingerprint"):
+        raise CapabilityDenied("network_deep_fingerprint",
+                               "version intensity above 5 needs capability 'network_deep_fingerprint'")
+    if [s for s in o.get("scripts", []) if s] and not capability_enabled(engagement, "network_nse_scripts"):
+        raise CapabilityDenied("network_nse_scripts", "NSE scripts need capability 'network_nse_scripts'")
 
 
 def assert_safe_arguments(args: list[str]) -> None:

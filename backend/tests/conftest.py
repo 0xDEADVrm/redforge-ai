@@ -41,7 +41,8 @@ def make_engagement(db, scope, active=True, validation=False, status=EngagementS
     e = Engagement(name=kw.get("name", "Test"), client=kw.get("client", "ACME"), authorization_ref="RoE-T",
                    authorized_contact="sec@acme.test", starts_at=kw.get("starts_at", now - timedelta(hours=1)),
                    ends_at=kw.get("ends_at", now + timedelta(days=1)), status=status, allow_active_recon=active,
-                   allow_active_validation=validation, rate_limit_rps=50, created_by="op", approved_by="appr")
+                   allow_active_validation=validation, rate_limit_rps=50, created_by="op", approved_by="appr",
+                   capabilities=kw.get("capabilities", {}))
     e.scope = [ScopeAsset(kind=AssetKind(k), value=v, excluded=ex, criticality=c) for k, v, ex, c in scope]
     db.add(e)
     db.commit()

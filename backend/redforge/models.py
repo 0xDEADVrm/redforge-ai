@@ -142,6 +142,8 @@ class Engagement(Base):
     status: Mapped[EngagementStatus] = mapped_column(Enum(EngagementStatus), default=EngagementStatus.draft)
     allow_active_recon: Mapped[bool] = mapped_column(Boolean, default=False)
     allow_active_validation: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Granular switches inside the action classes; missing keys use the registry default (governance.policy).
+    capabilities: Mapped[dict] = mapped_column(JSON, default=dict)
     rate_limit_rps: Mapped[float] = mapped_column(Float, default=5.0)
     notes: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[str] = mapped_column(String(80))

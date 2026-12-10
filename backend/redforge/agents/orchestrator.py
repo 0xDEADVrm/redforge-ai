@@ -17,6 +17,7 @@ from ..core.messages import Envelope, MsgType
 from ..models import Artifact, AssetKind, Conflict, Finding, FindingStatus
 from .base import ActionSpec, AgentContext, BaseAgent
 from .common import compact
+from ..governance.policy import capability_enabled
 
 
 def build_plan(engagement, scope_kinds: set[AssetKind], has_artifacts: bool, options: dict) -> list[dict]:
@@ -36,9 +37,11 @@ def build_plan(engagement, scope_kinds: set[AssetKind], has_artifacts: bool, opt
     add("osint", "osint", "enumerate", [], "Passive footprinting precedes any active contact",
         when=bool(k & {AssetKind.domain, AssetKind.wildcard_domain, AssetKind.email_domain}),
         skip_reason="no domains in scope")
+    net_targets = bool(k & {AssetKind.domain, AssetKind.wildcard_domain, AssetKind.ip, AssetKind.cidr})
     add("net", "network_recon", "scan", ["osint"], "Service inventory for in-scope hosts/networks",
-        when=active and bool(k & {AssetKind.domain, AssetKind.wildcard_domain, AssetKind.ip, AssetKind.cidr}),
-        skip_reason="active reconnaissance not authorized" if not active else "no network targets in scope",
+        when=active and net_targets and capability_enabled(engagement, "network_port_scan"),
+        skip_reason="active reconnaissance not authorized" if not active else
+        ("no network targets in scope" if not net_targets else "capability 'network_port_scan' disabled for engagement"),
         params=options.get("network_recon", {}))
     add("web", "web_recon", "probe", ["osint", "net"], "Fingerprint discovered web applications",
         when=active and web_or_net, skip_reason="active reconnaissance not authorized" if not active else "no web targets")
@@ -47,11 +50,15 @@ def build_plan(engagement, scope_kinds: set[AssetKind], has_artifacts: bool, opt
     add("vuln", "vuln_assessment", "correlate", ["net", "web"], "CVE correlation and template detection",
         when=active and web_or_net, skip_reason="depends on active reconnaissance", params=options.get("vuln_assessment", {}))
     add("cloud", "cloud_security", "audit", [], "Read-only cloud posture review",
-        when=bool(k & {AssetKind.aws_account, AssetKind.azure_subscription, AssetKind.gcp_project}),
-        skip_reason="no cloud accounts in scope", params=options.get("cloud", {}))
+        when=bool(k & {AssetKind.aws_account, AssetKind.azure_subscription, AssetKind.gcp_project})
+        and capability_enabled(engagement, "cloud_config_audit"),
+        skip_reason="no cloud accounts in scope" if not k & {AssetKind.aws_account, AssetKind.azure_subscription,
+                                                              AssetKind.gcp_project}
+        else "capability 'cloud_config_audit' disabled for engagement", params=options.get("cloud", {}))
     add("ad", "ad_security", "audit", [], "Read-only identity infrastructure review",
-        when=active and AssetKind.ad_domain in k,
-        skip_reason="no AD domain in scope" if AssetKind.ad_domain not in k else "active reconnaissance not authorized",
+        when=active and AssetKind.ad_domain in k and capability_enabled(engagement, "ad_directory_audit"),
+        skip_reason="no AD domain in scope" if AssetKind.ad_domain not in k else
+        ("active reconnaissance not authorized" if not active else "capability 'ad_directory_audit' disabled for engagement"),
         params=options.get("ad", {}))
     add("social", "social_engineering", "assess", ["osint"], "Human-layer exposure and awareness campaign draft",
         when=AssetKind.email_domain in k, skip_reason="no email domains in scope")
@@ -62,7 +69,9 @@ def build_plan(engagement, scope_kinds: set[AssetKind], has_artifacts: bool, opt
     add("conflicts", "orchestrator", "resolve_conflicts", ["ti"], "Reconcile contradictory agent results")
     add("paths", "attack_path", "analyze", ["conflicts", "social"], "Chain weaknesses into attack paths")
     add("xv", "exploit_validation", "propose", ["paths"], "Select attack-path findings for approved validation",
-        when=engagement.allow_active_validation, skip_reason="active validation not authorized for engagement")
+        when=capability_enabled(engagement, "targeted_validation"),
+        skip_reason="active validation not authorized for engagement" if not engagement.allow_active_validation
+        else "capability 'targeted_validation' disabled for engagement")
     add("emu", "red_team_emulation", "plan", ["paths"], "ATT&CK-mapped controlled emulation plan")
     add("blue", "blue_team", "analyze", ["emu", "forensic"], "Detection coverage of emulation plan")
     add("risk", "risk", "assess", ["paths", "xv", "blue"], "Prioritise remediation by risk")

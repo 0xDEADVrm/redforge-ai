@@ -33,6 +33,11 @@ class RedforgeClient
         return $this->send('post', $path, $body);
     }
 
+    public function put(string $path, array $body = []): mixed
+    {
+        return $this->send('put', $path, $body);
+    }
+
     /** Raw response for file downloads (reports, evidence). */
     public function download(string $path): Response
     {
@@ -54,9 +59,11 @@ class RedforgeClient
     private function send(string $method, string $path, array $data, bool $auth = true): mixed
     {
         try {
-            $res = $method === 'get'
-                ? $this->request($auth)->get($path, $data)
-                : $this->request($auth)->post($path, $data ?: (object) []);
+            $res = match ($method) {
+                'get' => $this->request($auth)->get($path, $data),
+                'put' => $this->request($auth)->put($path, $data ?: (object) []),
+                default => $this->request($auth)->post($path, $data ?: (object) []),
+            };
         } catch (ConnectionException $e) {
             throw new RedforgeApiException(503, 'REDFORGE API is unreachable: '.$e->getMessage());
         }

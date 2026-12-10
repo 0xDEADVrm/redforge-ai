@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from .base import ActionSpec, AgentContext, BaseAgent
 from .common import compact
+from ..governance.policy import capability_enabled
 
 HEADER_RULES = {
     "strict-transport-security": ("Missing HTTP Strict-Transport-Security", "medium", "A02:2021-Cryptographic Failures", "CWE-319",
@@ -134,7 +135,7 @@ class WebSecurityAgent(BaseAgent):
                                            description=al["description"] + (f"\n\nEvidence: {al['evidence']}" if al["evidence"] else ""),
                                            remediation=al["solution"], references=[r for r in al["reference"].split("\n") if r][:5],
                                            evidence_ids=[z.evidence_id], dedupe_key=f"zap-{al['plugin_id']}-{al.get('param')}")
-                if ctx.engagement.allow_active_validation and params.get("request_active_scan", True):
+                if capability_enabled(ctx.engagement, "web_active_scan") and params.get("request_active_scan", True):
                     ctx.request_task(self.name, "active_scan", {"urls": targets[:5]},
                                      "ZAP is available and engagement permits active validation; active scan needs human approval.",
                                      priority=40)

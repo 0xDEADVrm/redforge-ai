@@ -27,7 +27,7 @@
 ![Ollama](https://img.shields.io/badge/LLM-Ollama%20%C2%B7%20Qwen3-black?style=flat-square)
 ![Audit](https://img.shields.io/badge/audit-hash--chained-success?style=flat-square)
 ![Evidence](https://img.shields.io/badge/evidence-SHA--256-success?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-42%20%2B%2015%20passing-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-49%20%2B%2018%20passing-brightgreen?style=flat-square)
 
 [**Quick Start**](#-quick-start) · [**Architecture**](#%EF%B8%8F-architecture) · [**Agents**](#-the-17-agents) · [**Guardrails**](#-guardrails-by-design) · [**Docs**](#-documentation) · [**Operator Guide (PDF)**](docs/REDFORGE-AI-Guide.pdf)
 
@@ -221,6 +221,7 @@ flowchart TB
    ├─▶ [2] Engagement approved and in time window? .. else AuthorizationError
    ├─▶ [3] Every target in scope, none excluded? .... else ScopeViolation
    ├─▶ [4] Engagement permits this action class? .... PASSIVE / ACTIVE_RECON / ACTIVE_VALIDATION
+   ├─▶ [4b] Engagement capability enabled? .......... else skipped + audited (e.g. full port range)
    ├─▶ [5] Validation? Approved for exact targets? .. else blocked → awaiting_approval
    ├─▶ [6] Integration available? ................... else reported UNAVAILABLE (never faked)
    ├─▶ [7] Rate limit (token bucket per engagement)
@@ -232,6 +233,7 @@ flowchart TB
 | Control | Implementation |
 |---|---|
 | 🚫 **No destructive class** | There are only four action classes: `ANALYSIS`, `PASSIVE`, `ACTIVE_RECON` and `ACTIVE_VALIDATION`. Nothing exists for persistence, stealth or lateral movement |
+| 🎚️ **Per-engagement capabilities** | Ten switches inside the action classes (full port range, deep fingerprinting, NSE scripts, ZAP/Burp, AD, cloud…). The approver signs off on them; after approval they can only be switched off. They never bypass scope, the time window or human approval |
 | 👥 **Two-person integrity** | The creator of an engagement can't approve it, and the creator of a mission can't approve its validations |
 | 🧾 **Immutable audit** | Each record chains the previous record's hash, and PostgreSQL triggers reject `UPDATE` and `DELETE` |
 | 🧪 **Safe tooling defaults** | nmap runs TCP connect scans with a small allowlist of safe NSE scripts; nuclei excludes `intrusive`, `dos` and `fuzz` templates |

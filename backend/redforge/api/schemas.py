@@ -80,6 +80,8 @@ class EngagementIn(BaseModel):
     rate_limit_rps: float = Field(default=5.0, gt=0, le=100)
     notes: str = ""
     scope: list[ScopeIn] = Field(min_length=1)
+    capabilities: dict[str, bool] = Field(default_factory=dict,
+                                          description="Granular switches; omitted keys use defaults (GET /api/capabilities)")
 
     @model_validator(mode="after")
     def window(self):
@@ -87,7 +89,29 @@ class EngagementIn(BaseModel):
             raise ValueError("ends_at must be after starts_at")
         if self.allow_active_validation and not self.allow_active_recon:
             raise ValueError("active validation requires active reconnaissance to be authorized")
+        self.capabilities = _check_caps(self.capabilities, self.allow_active_recon, self.allow_active_validation)
         return self
+
+
+def _check_caps(caps: dict, active_recon: bool, active_validation: bool) -> dict:
+    from ..governance.policy import CAPABILITIES, ActionClass, validate_capabilities
+    caps = validate_capabilities(caps)
+    allowed = {ActionClass.ANALYSIS, ActionClass.PASSIVE}
+    if active_recon:
+        allowed.add(ActionClass.ACTIVE_RECON)
+    if active_validation:
+        allowed.add(ActionClass.ACTIVE_VALIDATION)
+    # Explicitly switching ON a capability whose action class is not authorized is a contradiction: refuse it.
+    bad = [k for k, v in caps.items() if v and CAPABILITIES[k].action_class not in allowed]
+    if bad:
+        raise ValueError(f"capabilities {sorted(bad)} need their action class authorized "
+                         "(allow_active_recon / allow_active_validation)")
+    return caps
+
+
+class CapabilitiesIn(BaseModel):
+    capabilities: dict[str, bool] = Field(min_length=1)
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class EngagementDecision(BaseModel):

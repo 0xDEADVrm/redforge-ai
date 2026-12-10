@@ -84,11 +84,26 @@ SQLITE_AUDIT_IMMUTABILITY_SQL = [
 ]
 
 
+# Columns added after the first release. create_all() never alters existing tables, so add them in place.
+_ADDED_COLUMNS = [("engagements", "capabilities", "JSON")]
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    from sqlalchemy import inspect
+
+    insp = inspect(engine)
+    for table, column, ddl_type in _ADDED_COLUMNS:
+        if table in insp.get_table_names() and column not in {c["name"] for c in insp.get_columns(table)}:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl_type}"))
+
+
 def init_db() -> None:
     from . import models  # noqa: F401  (register mappers)
 
     engine = get_engine()
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
     with engine.begin() as conn:
         if engine.dialect.name == "postgresql":
             conn.execute(text(AUDIT_IMMUTABILITY_SQL))
