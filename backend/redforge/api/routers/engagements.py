@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ...config import get_settings
 from ...governance.audit import audit
-from ...governance.policy import CAPABILITIES, effective_capabilities
+from ...governance.policy import effective_capabilities, snapshot_capabilities
 from ...governance.scope import ScopeGuard
 from ...models import Artifact, Engagement, EngagementStatus, Mission, ScopeAsset, User
 from ...security.auth import get_db, require
@@ -40,7 +40,8 @@ def list_engagements(db: Session = Depends(get_db), _: User = Depends(require("r
 
 @router.post("", status_code=201)
 def create_engagement(body: EngagementIn, db: Session = Depends(get_db), user: User = Depends(require("engagement.create"))):
-    e = Engagement(**body.model_dump(exclude={"scope"}), created_by=user.username, status=EngagementStatus.draft)
+    e = Engagement(**body.model_dump(exclude={"scope", "capabilities"}), created_by=user.username,
+                   status=EngagementStatus.draft, capabilities=snapshot_capabilities(body.capabilities))
     e.scope = [ScopeAsset(**s.model_dump()) for s in body.scope]
     db.add(e)
     db.commit()

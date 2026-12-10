@@ -60,15 +60,24 @@ class Capability:
     label: str
     description: str
     group: str
+    # Value assumed when an engagement has no stored setting for this key (rows created before the default
+    # changed). Keeps already-approved engagements from silently widening when a default is raised.
+    fallback: bool | None = None
+
+    def stored_or_fallback(self, stored: dict) -> bool:
+        if self.key in stored:
+            return bool(stored[self.key])
+        return self.default if self.fallback is None else self.fallback
 
 
 CAPABILITIES: dict[str, Capability] = {c.key: c for c in [
     Capability("network_port_scan", ActionClass.ACTIVE_RECON, True, "Port & service scanning",
-               "nmap TCP connect scan of in-scope hosts (top 1000 ports, version intensity 5).", "Network"),
-    Capability("network_full_port_range", ActionClass.ACTIVE_RECON, False, "Full port range",
-               "Allow scanning more than 1,000 ports per host (up to all 65,535).", "Network"),
-    Capability("network_deep_fingerprint", ActionClass.ACTIVE_RECON, False, "Deep service fingerprinting",
-               "Allow nmap version intensity above 5 (up to 9): more probes per port, more accurate versions.", "Network"),
+               "nmap TCP connect scan of in-scope hosts (by default the top 1,000 ports at version intensity 5).", "Network"),
+    Capability("network_full_port_range", ActionClass.ACTIVE_RECON, True, "Full port range",
+               "Allow scanning more than 1,000 ports per host (up to all 65,535).", "Network", fallback=False),
+    Capability("network_deep_fingerprint", ActionClass.ACTIVE_RECON, True, "Deep service fingerprinting",
+               "Allow nmap version intensity above 5 (up to 9): more probes per port, more accurate versions.", "Network",
+               fallback=False),
     Capability("network_nse_scripts", ActionClass.ACTIVE_RECON, True, "Safe NSE scripts",
                "Run nmap scripts from the platform's safe allowlist (banners, TLS, headers, SMB/SSH settings).", "Network"),
     Capability("web_vuln_templates", ActionClass.ACTIVE_RECON, True, "Template-based detection",
@@ -115,11 +124,16 @@ def validate_capabilities(requested: dict | None) -> dict[str, bool]:
     return out
 
 
+def snapshot_capabilities(requested: dict[str, bool]) -> dict[str, bool]:
+    """Full explicit settings for a new engagement: current defaults overlaid with the request."""
+    return {k: requested.get(k, c.default) for k, c in CAPABILITIES.items()}
+
+
 def capability_enabled(engagement, key: str) -> bool:
     """Effective state: the engagement's setting (or default) AND its action class being permitted."""
     cap = CAPABILITIES[key]
     stored = getattr(engagement, "capabilities", None) or {}
-    if not stored.get(key, cap.default):
+    if not cap.stored_or_fallback(stored):
         return False
     return engagement_permits(engagement, cap.action_class)[0]
 
@@ -128,7 +142,7 @@ def effective_capabilities(engagement) -> dict[str, dict]:
     stored = getattr(engagement, "capabilities", None) or {}
     out = {}
     for k, c in CAPABILITIES.items():
-        setting = stored.get(k, c.default)
+        setting = c.stored_or_fallback(stored)
         class_ok, _ = engagement_permits(engagement, c.action_class)
         out[k] = {"enabled": bool(setting and class_ok), "setting": bool(setting), "default": c.default,
                   "explicit": k in stored, "action_class": c.action_class.value, "label": c.label,

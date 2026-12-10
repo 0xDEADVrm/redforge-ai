@@ -146,3 +146,23 @@ def test_api_capability_lifecycle(client, people):
     assert len(changes) >= 2 and any("network_nse_scripts" in a["details"]["changed"] for a in changes)
     approved = [a for a in items if a["action"] == "engagement.approved"]
     assert approved and approved[0]["details"]["capabilities"]["network_deep_fingerprint"] is True
+
+
+def test_new_engagements_default_both_network_options_on_and_store_every_switch(client, people):
+    e = client.post("/api/engagements", headers=people["capop"], json=_body()).json()
+    eff = e["capabilities_effective"]
+    assert eff["network_full_port_range"]["enabled"] and eff["network_deep_fingerprint"]["enabled"]
+    assert set(e["capabilities"]) == set(CAPABILITIES)  # snapshot: later default changes can't widen it
+    off = client.post("/api/engagements", headers=people["capop"],
+                      json=_body(capabilities={"network_full_port_range": False})).json()
+    assert off["capabilities_effective"]["network_full_port_range"]["enabled"] is False
+    assert off["capabilities_effective"]["network_deep_fingerprint"]["enabled"] is True
+
+
+def test_engagements_without_stored_setting_keep_old_off_default(engagement_factory):
+    # Rows created before the default changed have no stored key: they must not widen silently.
+    legacy = engagement_factory([("ip", "127.0.0.1", False, 3)], capabilities={"network_port_scan": True})
+    eff = effective_capabilities(legacy)
+    assert eff["network_full_port_range"]["enabled"] is False and eff["network_deep_fingerprint"]["enabled"] is False
+    with pytest.raises(CapabilityDenied):
+        check_capabilities(legacy, "nmap", {"ports": "1-65535"})

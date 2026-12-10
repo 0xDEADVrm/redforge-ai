@@ -28,8 +28,8 @@ checked by the gateway on every call right after the action-class check (`check_
 | Capability | Class | Default | Governs |
 |---|---|---|---|
 | `network_port_scan` | active recon | on | nmap at all |
-| `network_full_port_range` | active recon | **off** | more than 1,000 ports per host (explicit ranges are counted) |
-| `network_deep_fingerprint` | active recon | **off** | nmap version intensity above 5 |
+| `network_full_port_range` | active recon | on | more than 1,000 ports per host (explicit ranges are counted) |
+| `network_deep_fingerprint` | active recon | on | nmap version intensity above 5 (up to 9) |
 | `network_nse_scripts` | active recon | on | scripts from the safe NSE allowlist |
 | `web_vuln_templates` | active recon | on | nuclei detection (excluded tags stay excluded) |
 | `web_passive_scan` | active recon | on | ZAP baseline |
@@ -50,8 +50,12 @@ Rules:
 - A disabled capability is a deliberate restriction, not an error: the call is skipped, audited as `tool.denied`
   with the capability name, sent as a `capability_restricted` message, and listed in the task result under
   `restricted`. The orchestrator also marks whole steps as skipped with the reason (e.g. AD audit switched off).
-- Existing engagements keep their behaviour: the defaults match what the platform did before, and the database
-  column is added in place on start-up.
+- New engagements store every switch explicitly, so a later change of default can't widen an engagement that is
+  already approved. Engagements with no stored value for `network_full_port_range` or `network_deep_fingerprint`
+  (created before these defaulted to on) keep them **off**. The database column is added in place on start-up.
+- These two switches *permit* a wider scan; they don't make every scan wider. By default the network agent still
+  scans the top 1,000 ports at intensity 5. Ask for more in the mission options, for example
+  `{"network_recon": {"ports": "1-65535", "version_intensity": 9}}`.
 
 ## Two-person rules
 

@@ -14,7 +14,7 @@ Interactive OpenAPI docs are served at `/docs` by the running API. Every endpoin
 - `POST /api/engagements/{eid}/scope` [engagement.create]: add a scope or exclusion entry
 - `POST /api/engagements/{eid}/decision` [engagement.approve]: `{approve, comment}`; the creator can't approve
 - `PUT /api/engagements/{eid}/capabilities` [engagement.create]: `{capabilities: {key: bool}, reason}`. Enabling is allowed only while the engagement is a draft (so the approver signs off on it, `409` otherwise); switching off is allowed any time and applies from the next tool call. Audited as `engagement.capabilities_changed` with before/after and reason
-- Engagement responses include `capabilities` (explicit settings) and `capabilities_effective` (per key: `enabled`, `setting`, `default`, `action_class`, `blocked_by_class`, label, description). `POST /api/engagements` accepts `capabilities` too; switching on a capability whose action class isn't authorised returns `422`
+- Engagement responses include `capabilities` (explicit settings) and `capabilities_effective` (per key: `enabled`, `setting`, `default`, `action_class`, `blocked_by_class`, label, description). `POST /api/engagements` accepts `capabilities` too and stores every switch explicitly (omitted keys take the current default); switching on a capability whose action class isn't authorised returns `422`
 - `POST /api/engagements/{eid}/close`
 - `POST /api/engagements/{eid}/check-scope`: JSON array of targets → per-target scope decision with reason
 - `POST /api/engagements/{eid}/authorization-document`: upload the signed rules of engagement (stored as evidence)

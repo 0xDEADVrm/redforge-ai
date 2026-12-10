@@ -64,7 +64,7 @@ class NmapScan(Tool):
             raise PolicyViolation(f"NSE scripts not on safe allowlist: {sorted(bad)}")
         # Max packet rate derived from engagement rate limit (packets, not requests: scale generously).
         max_rate = max(10, int(call.rate_limit_rps * 20))
-        args = [which("nmap"), "-sT", "-sV", "--version-intensity", str(int(o.get("version_intensity", 5))),
+        args = [which("nmap"), "-sT", "-sV", "--version-intensity", str(max(0, min(9, int(o.get("version_intensity", 5))))),
                 "-Pn" if o.get("skip_ping", True) else "-PE", "-T3", "--max-rate", str(max_rate),
                 "--host-timeout", f"{max(60, call.timeout - 30)}s", "-oX", "-"]
         if o.get("ports"):
