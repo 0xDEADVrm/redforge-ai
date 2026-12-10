@@ -70,12 +70,16 @@ def models(db: Session = Depends(get_db), _: User = Depends(require("read"))):
         routes[cls.name] = {"provider": r.provider, "model": r.model, "base_url": r.base_url, "temperature": r.temperature,
                             "max_tokens": r.max_tokens, "enabled": r.enabled, "source": "override" if cls.name in cfg else
                             ("global" if "*" in cfg else "default")}
+    r = resolve_route(db, "analyst")
+    routes["analyst"] = {"provider": r.provider, "model": r.model, "base_url": r.base_url, "temperature": r.temperature,
+                         "max_tokens": r.max_tokens, "enabled": r.enabled, "source": "override" if "analyst" in cfg else
+                         ("global" if "*" in cfg else "default")}
     return {"routes": routes, "overrides": cfg, "default_profiles": DEFAULT_PROFILES, "providers": provider_health()}
 
 
 @router.put("/models/{agent}")
 def set_model(agent: str, body: ModelConfigIn, db: Session = Depends(get_db), user: User = Depends(require("models.configure"))):
-    if agent != "*" and agent not in {c.name for c in AGENT_CLASSES}:
+    if agent not in ("*", "analyst") and agent not in {c.name for c in AGENT_CLASSES}:
         raise HTTPException(404, "unknown agent")
     c = db.get(ModelConfig, agent) or ModelConfig(agent=agent)
     for k, v in body.model_dump().items():

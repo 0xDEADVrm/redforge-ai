@@ -36,3 +36,17 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--red)}lab
 .login{max-width:380px;margin:12vh auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:28px}
 .notice{border-left:3px solid var(--red);background:#1a0c0e;padding:8px 12px;color:#e8c6c8;font-size:12px;border-radius:0 6px 6px 0}
 pre{white-space:pre-wrap;word-break:break-word;margin:0}
+
+/* Mission analyst chat */
+.chat { display: flex; flex-direction: column; gap: .75rem; }
+.chat .msg { padding: .6rem .8rem; border-radius: 8px; line-height: 1.5; max-width: 95%; }
+.chat .msg.user { align-self: flex-end; background: #26262b; }
+.chat .msg.bot { border: 1px solid #33333a; background: #121215; }
+.chat .msg.bot.warn { border-color: #6b5410; background: #1f1a08; color: #facc15; }
+.chat .sources { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid #2a2a30; font-size: .85em; }
+.chat .cite { font-family: ui-monospace, monospace; font-size: .8em; padding: 0 .3em; border-radius: 4px; background: #3b0d0d; color: #fca5a5; }
+.chat .cite.bad { background: #3a3000; color: #fde047; text-decoration: line-through; }
+.chat .ask { display: flex; gap: .5rem; }
+.chat .ask input { flex: 1; }
+.chat .small { font-size: .75em; }
+.chat .warn-text { color: #facc15; }

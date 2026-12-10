@@ -137,4 +137,38 @@ class PortalTest extends TestCase
         $this->assertTrue(in_array(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
             app(\Illuminate\Foundation\Http\Kernel::class)->getMiddlewareGroups()['web'] ?? [], true));
     }
+
+    public function test_analyst_answer_is_escaped_and_citations_checked(): void
+    {
+        Http::fake([
+            self::API.'/api/missions/m1/assistant' => Http::response([
+                'available' => true, 'answer' => "Git leak [F:abc12345] <script>x</script> and [F:ffffffff]",
+                'model' => 'qwen3:14b', 'provider' => 'ollama', 'unavailable_reason' => null, 'note' => null,
+                'citations' => [['type' => 'finding', 'id' => 'abc12345', 'title' => 'Git metadata exposed', 'severity' => 'high', 'target' => 'http://10.0.0.5/']],
+                'invalid_citations' => ['F:ffffffff'], 'context' => ['findings' => 1, 'evidence' => 0, 'assets' => 0]]),
+            self::API.'/api/missions/m1' => Http::response(['id' => 'm1', 'name' => 'Lab run', 'status' => 'completed']),
+        ]);
+        $this->signedIn()->post('/missions/m1/analyst', ['question' => 'Riskiest finding?'])
+            ->assertRedirect('/missions/m1/analyst');
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/assistant')
+            && $r['question'] === 'Riskiest finding?' && $r->hasHeader('Authorization', 'Bearer jwt-token'));
+        $page = $this->get('/missions/m1/analyst')->assertOk();
+        $page->assertSee('<span class="cite">F:abc12345</span>', false)
+            ->assertSee('<span class="cite bad">F:ffffffff</span>', false)
+            ->assertDontSee('<script>x</script>', false)
+            ->assertSee('Git metadata exposed');
+    }
+
+    public function test_analyst_unavailable_model_is_reported_not_faked(): void
+    {
+        Http::fake([
+            self::API.'/api/missions/m1/assistant' => Http::response([
+                'available' => false, 'answer' => null, 'model' => null, 'provider' => null,
+                'unavailable_reason' => 'ollama/qwen3:14b: ConnectError', 'note' => null, 'citations' => [],
+                'invalid_citations' => [], 'context' => ['findings' => 0, 'evidence' => 0, 'assets' => 0]]),
+            self::API.'/api/missions/m1' => Http::response(['id' => 'm1', 'name' => 'Lab run', 'status' => 'completed']),
+        ]);
+        $this->signedIn()->post('/missions/m1/analyst', ['question' => 'Summary?']);
+        $this->get('/missions/m1/analyst')->assertOk()->assertSee('No AI answer.')->assertSee('ConnectError');
+    }
 }

@@ -48,6 +48,7 @@ DEFAULT_PROFILES: dict[str, str] = {
     "attack_path": "qwen3:14b",
     "risk": "qwen3:14b",
     "reporting": "qwen3:14b",
+    "analyst": "qwen3:14b",
     "red_team_emulation": "qwen3:14b",
 }
 

@@ -27,7 +27,7 @@
 ![Ollama](https://img.shields.io/badge/LLM-Ollama%20%C2%B7%20Qwen3-black?style=flat-square)
 ![Audit](https://img.shields.io/badge/audit-hash--chained-success?style=flat-square)
 ![Evidence](https://img.shields.io/badge/evidence-SHA--256-success?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-38%20%2B%2013%20passing-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-42%20%2B%2015%20passing-brightgreen?style=flat-square)
 
 [**Quick Start**](#-quick-start) · [**Architecture**](#%EF%B8%8F-architecture) · [**Agents**](#-the-17-agents) · [**Guardrails**](#-guardrails-by-design) · [**Docs**](#-documentation) · [**Operator Guide (PDF)**](docs/REDFORGE-AI-Guide.pdf)
 
@@ -340,6 +340,20 @@ websocat "ws://localhost:8000/api/ws?token=$TOKEN&mission_id=<mid>"
 ```
 
 </details>
+
+---
+
+## 🧠 Mission Analyst (AI Q&A)
+
+Ask questions about a mission in plain language: *"What is the riskiest finding and why?"*, *"Explain these CVEs and how to fix them"*, *"Write a short executive summary"*.
+
+- **Grounded:** answers come only from that mission's findings, evidence, assets, CVE/KEV/EPSS data, ATT&CK mappings and risk rationale.
+- **Cited and checked:** every claim cites record IDs such as `[F:…]` or `[E:…]`; IDs that aren't in the mission are flagged, never trusted.
+- **Read-only:** it has no tools. It can't start scans, approve checkpoints or change findings.
+- **Honest:** if the model is down, it says so and shows the relevant stored records instead of inventing an answer.
+- **Guarded:** target-supplied text is treated as untrusted data (prompt-injection aware), 12 questions per user per minute, and every question is in the audit log.
+
+Open it from **Mission Control → Ask analyst** or the portal's **Ask analyst** button. The model is the `analyst` route under **AI Models** (default `qwen3:14b` on Ollama).
 
 ---
 

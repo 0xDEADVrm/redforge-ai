@@ -137,3 +137,13 @@ class CampaignRecipientsIn(BaseModel):
 class TechniqueStatusIn(BaseModel):
     status: str = Field(pattern="^(planned|executed|detected|not_detected|blocked)$")
     note: str = ""
+
+
+class AssistantTurn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(max_length=6000)
+
+
+class AssistantIn(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    history: list[AssistantTurn] = Field(default_factory=list, max_length=12)

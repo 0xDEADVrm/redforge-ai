@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -18,7 +19,8 @@ from ...orchestration.engine import cancel_mission, insert_followup, resume_miss
 from ...agents.base import TaskRequest
 from ...reporting.generator import build_context, compare_missions, render_html, render_pdf, write_report_files
 from ...security.auth import get_db, require
-from ..schemas import MissionIn, TechniqueStatusIn, to_dict
+from ... import assistant as mission_assistant
+from ..schemas import AssistantIn, MissionIn, TechniqueStatusIn, to_dict
 
 router = APIRouter(prefix="/api/missions", tags=["missions"])
 
@@ -246,3 +248,18 @@ def download_report(mid: str, name: str, _: User = Depends(require("read"))):
     if not p.is_file():
         raise HTTPException(404, "report not found")
     return FileResponse(p, media_type="application/pdf" if name.endswith(".pdf") else "text/html", filename=name)
+
+
+@router.post("/{mid}/assistant")
+def ask_assistant(mid: str, body: AssistantIn, db: Session = Depends(get_db), user: User = Depends(require("read"))):
+    """Mission-aware analyst. Read-only: answers from this mission's records, never acts."""
+    m = _get(db, mid)
+    try:
+        mission_assistant.check_rate(user.username)
+    except mission_assistant.RateLimited as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=429, headers={"Retry-After": str(exc.retry_after)})
+    out = mission_assistant.answer(db, m, body.question, [t.model_dump() for t in body.history])
+    audit(db, user.username, "assistant.ask", "mission", m.id, m.engagement_id,
+          {"question": body.question[:500], "available": out["available"], "model": out["model"],
+           "citations": [c["id"] for c in out["citations"]][:30], "invalid_citations": out["invalid_citations"][:30]})
+    return out

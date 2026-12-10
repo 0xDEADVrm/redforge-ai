@@ -2,6 +2,7 @@ import { FormEvent, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, fmt, LiveEvent, useApi, useEvents } from "../api";
 import { PageTitle, useApp } from "../App";
+import Analyst from "../components/Analyst";
 import { Badge, Button, Drawer, Empty, ErrorBox, Field, inputCls, KV, Mono, Panel, Status, Table, Tabs } from "../components/ui";
 
 const SCOPE_KINDS = ["domain", "wildcard_domain", "ip", "cidr", "url", "aws_account", "azure_subscription", "gcp_project", "ad_domain", "email_domain"];
@@ -275,9 +276,10 @@ export default function MissionControl() {
       <PageTitle title="Red Team Mission Control" sub="Authorize engagements, run missions, approve checkpoints, watch agents collaborate live"
         actions={can("mission.create") && <Button variant="primary" onClick={() => setCreating(true)}>New mission</Button>} />
       <Tabs active={tab} onChange={(t) => setParams({ tab: t })} tabs={[
-        { id: "mission", label: "Current mission" }, { id: "all", label: "All missions" }, { id: "engagements", label: "Engagements" }, { id: "approvals", label: "Approvals" }]} />
+        { id: "mission", label: "Current mission" }, { id: "analyst", label: "Ask analyst" }, { id: "all", label: "All missions" }, { id: "engagements", label: "Engagements" }, { id: "approvals", label: "Approvals" }]} />
       <div className="mt-4">
         {tab === "mission" && (missionId ? <MissionDetail id={missionId} /> : <Empty>Select or create a mission.</Empty>)}
+        {tab === "analyst" && (missionId ? <Analyst missionId={missionId} /> : <Empty>Select a mission to ask about.</Empty>)}
         {tab === "all" && <Panel pad={false}><Table rows={missions} onRow={(m: any) => { setMissionId(m.id); setParams({ tab: "mission" }); }} cols={[
           { key: "client", label: "Client" }, { key: "name", label: "Mission" }, { key: "status", label: "Status", render: (m) => <Status s={m.status} /> },
           { key: "finding_counts", label: "Findings", render: (m) => Object.values(m.finding_counts).reduce((a: number, b: any) => a + b, 0) as number },

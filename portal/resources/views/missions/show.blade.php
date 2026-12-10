@@ -6,6 +6,7 @@
     @foreach (['start' => $m['status'] === 'planned', 'resume' => in_array($m['status'], ['running', 'awaiting_approval', 'failed']), 'cancel' => in_array($m['status'], ['planned', 'running', 'awaiting_approval'])] as $act => $show)
       @if ($show)<form method="post" action="{{ route('missions.control', [$m['id'], $act]) }}">@csrf<button class="btn {{ $act === 'start' ? '' : 'ghost' }} sm">{{ ucfirst($act) }}</button></form>@endif
     @endforeach
+    <a class="btn ghost sm" href="{{ route('missions.analyst', $m['id']) }}">Ask analyst</a>
     <form method="post" action="{{ route('missions.report', $m['id']) }}">@csrf<button class="btn ghost sm">Generate report</button></form>
   </div>
 </div>

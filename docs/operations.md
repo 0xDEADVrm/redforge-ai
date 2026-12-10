@@ -41,6 +41,11 @@ one, agents run their deterministic logic and the UI shows the LLM as unavailabl
 ollama pull qwen3:8b && ollama pull qwen3:14b
 ```
 
+The **mission analyst** (Mission Control → Ask analyst, and the portal's Ask analyst page) uses its own route,
+`analyst` (default `qwen3:14b`). It has no tools and cannot change anything. Without a working model it answers
+"unavailable" and lists the relevant stored findings instead. Questions are limited to 12 per user per minute and
+audited as `assistant.ask` (the question text, the model, and which record IDs it cited).
+
 ## Integrations
 
 Check what's available with `python -m redforge.cli tools` or on **Settings → Integrations**.

@@ -30,6 +30,7 @@ Interactive OpenAPI docs are served at `/docs` by the running API. Every endpoin
 - `GET /api/missions/{mid}/techniques`, `PATCH /api/missions/{mid}/techniques/{tid}`: emulation status and detection outcome
 - `GET /api/missions/{mid}/timeline`, `GET /api/missions/{mid}/conflicts`
 - `GET /api/missions/{mid}/compare/{baseline_mid}`: new, resolved and persisting findings, plus risk delta
+- `POST /api/missions/{mid}/assistant` [read]: mission analyst. Body `{question, history?: [{role, content}]}` (question ≤ 2000 chars, ≤ 12 history turns). Returns `{available, answer, model, provider, unavailable_reason, note, citations: [...], invalid_citations: [...], context: {findings, evidence, assets}}`. Read-only: it never runs tools or changes state. When the model is unavailable, `available` is `false`, `answer` is `null` and `citations` lists the most relevant stored findings. Cited IDs (`[F:id]`, `[E:id]`, `[A:id]`) are checked against the mission; unknown ones go to `invalid_citations`. 12 questions per user per minute (`429` + `Retry-After`). Every question is audited as `assistant.ask`. Model route: `analyst` (configure with `PUT /api/models/analyst`).
 - `POST /api/missions/{mid}/report` [report.generate], `GET /api/missions/{mid}/reports`, `GET /api/missions/{mid}/reports/{name}`
 
 ## Findings and approvals
