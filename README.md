@@ -105,6 +105,7 @@ Run `python -m redforge.cli tools` to see which integrations are available on th
 | [docs/safety.md](docs/safety.md) | Safety controls and where each one is enforced in code |
 | [docs/operations.md](docs/operations.md) | Configuration, integrations, users and roles, the audit log, backups, troubleshooting |
 | [docs/api.md](docs/api.md) | REST and WebSocket reference |
+| [docs/REDFORGE-AI-Guide.pdf](docs/REDFORGE-AI-Guide.pdf) | Complete working process and usage guide (PDF) |
 
 ## Tests
 
