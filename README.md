@@ -27,7 +27,7 @@
 ![Ollama](https://img.shields.io/badge/LLM-Ollama%20%C2%B7%20Qwen3-black?style=flat-square)
 ![Audit](https://img.shields.io/badge/audit-hash--chained-success?style=flat-square)
 ![Evidence](https://img.shields.io/badge/evidence-SHA--256-success?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-36%20%2B%2013%20passing-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-38%20%2B%2013%20passing-brightgreen?style=flat-square)
 
 [**Quick Start**](#-quick-start) · [**Architecture**](#%EF%B8%8F-architecture) · [**Agents**](#-the-17-agents) · [**Guardrails**](#-guardrails-by-design) · [**Docs**](#-documentation) · [**Operator Guide (PDF)**](docs/REDFORGE-AI-Guide.pdf)
 
@@ -237,6 +237,7 @@ flowchart TB
 | 🧪 **Safe tooling defaults** | nmap runs TCP connect scans with a small allowlist of safe NSE scripts; nuclei excludes `intrusive`, `dos` and `fuzz` templates |
 | 🎣 **Ethical social engineering** | Landing pages are educational with no forms. The platform sends no email and stores no credentials |
 | 🤖 **LLM is advisory only** | Model output is never used as a finding, a scope decision or authorisation |
+| 🌐 **Browser login gate** | On the public deployment, HTTP basic auth in front of both sites (`scripts/edge-auth.sh`); session tokens are kept out of every log |
 | 🚪 **Login lockout** | 5 failures per user or 20 per IP in 15 minutes returns `429` (shared through Redis); every lockout is audited |
 | 🔑 **Secrets** | Docker secrets via `*_FILE` variables. Nothing secret is stored in the database or the UI |
 
@@ -418,8 +419,10 @@ redforge-ai/
 ├── frontend/src/        # React command center (15 pages)
 ├── portal/              # Laravel 11 operations portal (Blade, PHPUnit feature tests)
 ├── docs/                # architecture · safety · operations · API · operator guide
-├── scripts/             # init-secrets.sh
-└── docker-compose.yml
+├── deploy/              # Caddyfile for the public HTTPS deployment
+├── scripts/             # init-secrets.sh · edge-auth.sh
+├── docker-compose.yml   # local stack
+└── docker-compose.public.yml  # public override: Caddy, HTTPS, login gate
 ```
 
 ---
