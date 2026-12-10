@@ -59,8 +59,8 @@ docker compose --profile zap up -d   # OWASP ZAP daemon (set REDFORGE_ZAP_URL / 
 Open <http://localhost:8080> and sign in as `admin`. The UI is bound to 127.0.0.1 only. Put a TLS reverse proxy in
 front of it before you expose it to anyone else.
 
-The API image installs nmap, tshark and WeasyPrint. Pass `--build-arg INSTALL_PD_TOOLS=1` to also install
-subfinder, httpx and nuclei.
+The API image installs nmap, tshark, WeasyPrint, subfinder, httpx and nuclei. Pass
+`--build-arg INSTALL_PD_TOOLS=false` to leave out the ProjectDiscovery tools.
 
 ## Local install (Kali / Debian, no Docker)
 
