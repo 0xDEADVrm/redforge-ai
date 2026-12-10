@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 
 import jwt
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -18,6 +19,23 @@ from ..security.auth import bootstrap_admin, decode_token
 from .routers import auth, campaigns, engagements, findings, missions, platform
 
 log = logging.getLogger("redforge.api")
+
+
+class _RedactTokens(logging.Filter):
+    """uvicorn logs request paths; WebSocket and download URLs carry the session JWT as ?token=…"""
+
+    _re = re.compile(r"(token=)[^&\s\"']+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.args:
+            record.args = tuple(self._re.sub(r"\1REDACTED", a) if isinstance(a, str) else a for a in record.args)
+        if isinstance(record.msg, str):
+            record.msg = self._re.sub(r"\1REDACTED", record.msg)
+        return True
+
+
+for _name in ("uvicorn.access", "uvicorn.error"):
+    logging.getLogger(_name).addFilter(_RedactTokens())
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 app = FastAPI(title="REDFORGE AI", version=__version__,

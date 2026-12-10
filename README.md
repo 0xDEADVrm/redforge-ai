@@ -278,8 +278,8 @@ docker compose --profile zap up -d                                              
 docker compose -f docker-compose.yml -f docker-compose.public.yml up -d --build
 ```
 
-Caddy issues Let's Encrypt certificates automatically and is the only exposed service. Logins are protected by
-brute-force lockout, HSTS and secure cookies. See the full guide, covering DNS, firewall and hardening:
+Caddy issues Let's Encrypt certificates automatically and is the only exposed service. Both sites sit behind a
+browser login gate (basic auth), and the app logins have brute-force lockout, HSTS and secure cookies. See the full guide, covering DNS, firewall and hardening:
 **[docs/deployment.md](docs/deployment.md)**.
 
 ### 🐉 Bare metal on Kali

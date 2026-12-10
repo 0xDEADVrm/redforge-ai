@@ -20,7 +20,8 @@ export const auth = {
 
 export async function api<T = any>(path: string, opts: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { ...(opts.headers as Record<string, string>) };
-  if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
+  // Not "Authorization": that header is left to the optional basic-auth gate in front of the site.
+  if (auth.token) headers["X-Redforge-Token"] = auth.token;
   let body = opts.body;
   if (opts.json !== undefined) {
     headers["Content-Type"] = "application/json";

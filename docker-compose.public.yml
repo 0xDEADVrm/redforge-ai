@@ -10,10 +10,9 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
       REDFORGE_DOMAIN: ${REDFORGE_DOMAIN:?set REDFORGE_DOMAIN in .env}
       PORTAL_DOMAIN: ${PORTAL_DOMAIN:?set PORTAL_DOMAIN in .env}
-      EDGE_USER: ${EDGE_USER:-}
-      EDGE_PASSWORD_HASH: ${EDGE_PASSWORD_HASH:-}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets/edge_auth.caddy:/etc/caddy/edge_auth.caddy:ro   # created by scripts/edge-auth.sh
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [frontend, portal]

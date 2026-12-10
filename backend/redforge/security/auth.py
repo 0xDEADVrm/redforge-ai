@@ -69,7 +69,9 @@ def get_db():
 
 
 def current_user(request: Request, token: str | None = Depends(oauth2), db: Session = Depends(get_db)) -> User:
-    token = token or request.query_params.get("token")  # WebSocket/download links
+    # Bearer header (API clients, portal); X-Redforge-Token (browser app, so the Authorization header stays free for an
+    # HTTP basic-auth gate in front of the site); ?token= for WebSocket and download links.
+    token = token or request.headers.get("x-redforge-token") or request.query_params.get("token")
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "not authenticated", headers={"WWW-Authenticate": "Bearer"})
     try:

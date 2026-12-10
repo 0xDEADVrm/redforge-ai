@@ -157,3 +157,20 @@ def test_login_lockout_after_repeated_failures(client, users):
         assert "auth.login_locked" in audit_actions
     finally:
         lockout.reset_all()
+
+
+def test_token_header_alternative_leaves_authorization_free(client, users):
+    """The browser app sends X-Redforge-Token so a basic-auth gate can own the Authorization header."""
+    token = users["view1"]["Authorization"].split()[1]
+    r = client.get("/api/auth/me", headers={"X-Redforge-Token": token, "Authorization": "Basic cmVkZm9yZ2U6eA=="})
+    assert r.status_code == 200 and r.json()["username"] == "view1"
+    assert client.get("/api/auth/me", headers={"Authorization": "Basic cmVkZm9yZ2U6eA=="}).status_code == 401
+
+
+def test_access_log_redacts_session_tokens():
+    import logging
+    from redforge.api.main import _RedactTokens
+    rec = logging.LogRecord("uvicorn.error", logging.INFO, "", 0, '%s - "WebSocket %s" [accepted]',
+                            ("1.2.3.4:5", "/api/ws?token=eyJabc.def.ghi&mission_id=m1"), None)
+    _RedactTokens().filter(rec)
+    assert "eyJ" not in rec.getMessage() and "token=REDACTED&mission_id=m1" in rec.getMessage()
