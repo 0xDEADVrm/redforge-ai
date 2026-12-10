@@ -19,6 +19,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white)
+![Laravel](https://img.shields.io/badge/Laravel_11-FF2D20?style=for-the-badge&logo=laravel&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 ![Kali](https://img.shields.io/badge/Kali_Linux-557C94?style=for-the-badge&logo=kalilinux&logoColor=white)
 
@@ -26,7 +27,7 @@
 ![Ollama](https://img.shields.io/badge/LLM-Ollama%20%C2%B7%20Qwen3-black?style=flat-square)
 ![Audit](https://img.shields.io/badge/audit-hash--chained-success?style=flat-square)
 ![Evidence](https://img.shields.io/badge/evidence-SHA--256-success?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-35%20passing-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-35%20%2B%2013%20passing-brightgreen?style=flat-square)
 
 [**Quick Start**](#-quick-start) · [**Architecture**](#%EF%B8%8F-architecture) · [**Agents**](#-the-17-agents) · [**Guardrails**](#-guardrails-by-design) · [**Docs**](#-documentation) · [**Operator Guide (PDF)**](docs/REDFORGE-AI-Guide.pdf)
 
@@ -248,10 +249,16 @@ flowchart TB
 git clone https://github.com/0xDEADVrm/redforge-ai && cd redforge-ai
 ./scripts/init-secrets.sh            # generates ./secrets and prints the admin password
 cp .env.example .env                 # set POSTGRES_PASSWORD
-docker compose up -d --build         # postgres · redis · api · worker · frontend
+docker compose up -d --build         # postgres · redis · api · worker · frontend · portal
 ```
 
-Open **http://localhost:8080** and sign in as `admin`. The UI is bound to 127.0.0.1; put a TLS reverse proxy in
+| Interface | URL | Purpose |
+|---|---|---|
+| ⚔️ **Command Center** (React) | http://localhost:8080 | Full 15-page SOC console with live graphs and the WebSocket stream |
+| 🧩 **Operations Portal** (Laravel) | http://localhost:8081 | Server-rendered portal for engagements, missions, approvals, findings, reports and audit |
+| 🔌 **API** (FastAPI) | http://localhost:8000/docs | REST and WebSocket API, OpenAPI docs |
+
+Sign in as `admin` on either interface. Both use the same accounts and roles. The UI is bound to 127.0.0.1; put a TLS reverse proxy in
 front of it before anyone else uses it.
 
 ```bash
@@ -320,6 +327,31 @@ websocat "ws://localhost:8000/api/ws?token=$TOKEN&mission_id=<mid>"
 
 ---
 
+## 🧩 Laravel Operations Portal
+
+`portal/` is a Laravel 11 app for people who live in approval queues and reports rather than graphs. It signs in
+against the REDFORGE API and keeps the user's JWT in an encrypted server-side session. Every request goes through the
+API, so **scope, roles, two-person rules and approvals are enforced there and can't be bypassed from the portal**.
+When the API refuses something, the portal shows the refusal.
+
+| Page | What you can do |
+|---|---|
+| Overview | Posture tiles, severity breakdown, top risks, recent missions |
+| Engagements | Review authorisation and scope, approve or reject, check targets against scope |
+| Missions | Create, start, resume or cancel missions; follow the task graph (including unavailable integrations); retry tasks; generate and download reports |
+| Findings | Filter and search; open a finding with its CVE, CWE, ATT&CK, risk rationale and SHA-256 evidence |
+| Approvals | Approve or reject validation for the exact listed targets |
+| Agents & Tools | All 17 agents with tool availability, model routes and metrics |
+| Audit Log | Browse the hash-chained log and verify the chain (admin and approver only) |
+
+```bash
+# Run the portal outside Docker
+cd portal && composer install && cp .env.example .env && php artisan key:generate
+REDFORGE_API_URL=http://localhost:8000 php artisan serve --port 8081
+```
+
+---
+
 ## 🧰 Tech Stack
 
 | Layer | Technologies |
@@ -329,6 +361,7 @@ websocat "ws://localhost:8000/api/ws?token=$TOKEN&mission_id=<mid>"
 | **AI** | Ollama (Qwen3 8B/14B) · Hugging Face Inference · OpenAI-compatible endpoints · per-agent routing |
 | **Graph** | networkx (k-shortest-path attack chains) · Cytoscape.js |
 | **Frontend** | React 18 · TypeScript · Vite · Tailwind CSS · WebSocket |
+| **Portal** | Laravel 11 · PHP 8.3 · Blade · session auth against the REDFORGE API |
 | **Intel** | NVD · CISA KEV · FIRST EPSS · MITRE ATT&CK STIX · Sigma |
 | **Deploy** | Docker · Compose · nginx · Docker secrets · non-root containers |
 
@@ -351,6 +384,7 @@ websocat "ws://localhost:8000/api/ws?token=$TOKEN&mission_id=<mid>"
 ```bash
 cd backend  && python -m pytest -q     # governance · parsers · engine e2e · API/RBAC
 cd frontend && npm run build           # type-check + production bundle
+cd portal   && php artisan test        # Laravel portal feature tests
 ```
 
 ---
@@ -369,6 +403,7 @@ redforge-ai/
 │   ├── reporting/       # HTML/PDF report engine
 │   └── api/ · security/ # FastAPI routers · JWT + RBAC
 ├── frontend/src/        # React command center (15 pages)
+├── portal/              # Laravel 11 operations portal (Blade, PHPUnit feature tests)
 ├── docs/                # architecture · safety · operations · API · operator guide
 ├── scripts/             # init-secrets.sh
 └── docker-compose.yml

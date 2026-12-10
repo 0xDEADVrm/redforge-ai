@@ -9,6 +9,8 @@ gen() { [ -s "secrets/$1" ] || { head -c 48 /dev/urandom | base64 | tr -d '\n/+=
 gen jwt_secret 64
 gen admin_password 24
 gen zap_api_key 32
+# Laravel portal encryption key (base64:<32 random bytes>)
+[ -s secrets/portal_app_key ] || { printf 'base64:%s' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" > secrets/portal_app_key; chmod 644 secrets/portal_app_key; echo "created secrets/portal_app_key"; }
 for f in nvd_api_key ldap_bind_password; do [ -e "secrets/$f" ] || { : > "secrets/$f"; chmod 644 "secrets/$f"; echo "created empty secrets/$f (optional)"; }; done
 echo
 echo "Initial admin user: admin / $(cat secrets/admin_password)"

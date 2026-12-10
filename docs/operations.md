@@ -93,3 +93,17 @@ belong together, because findings reference evidence by SHA-256. Restore both be
 | `AuthorizationError` | The engagement isn't approved, or the time window has closed |
 | LLM shown as unavailable | Ollama isn't running or the model hasn't been pulled. The deterministic analysis still runs |
 | NVD 403 or 429 | Rate limit or network policy. Set `NVD_API_KEY` or point it at a mirror |
+
+## Laravel operations portal
+
+The `portal` service (Laravel 11, PHP 8.3) is published on `127.0.0.1:8081`. It has no database of its own. Users
+sign in with their REDFORGE credentials, and the API's JWT is kept in an encrypted file-based session.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `REDFORGE_API_URL` | http://api:8000 (Docker) | Base URL of the REDFORGE API |
+| `REDFORGE_API_TIMEOUT` | 30 | Seconds per API request |
+| `APP_KEY` / `APP_KEY_FILE` | `secrets/portal_app_key` | Laravel encryption key. `init-secrets.sh` generates it |
+| `APP_URL` | http://localhost:8081 | Public URL of the portal (`PORTAL_URL` in `.env`) |
+
+Run its tests with `cd portal && composer install && php artisan test`.

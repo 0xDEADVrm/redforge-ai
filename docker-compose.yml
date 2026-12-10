@@ -71,6 +71,19 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  portal:
+    build: { context: ./portal }
+    image: redforge/portal:latest
+    environment:
+      APP_URL: ${PORTAL_URL:-http://localhost:8081}
+      APP_KEY_FILE: /run/secrets/portal_app_key
+      REDFORGE_API_URL: http://api:8000
+    secrets: [portal_app_key]
+    depends_on:
+      api: { condition: service_started }
+    ports: ["127.0.0.1:8081:8080"]
+    restart: unless-stopped
+
   frontend:
     build: { context: ./frontend }
     depends_on: [api]
@@ -100,3 +113,4 @@ secrets:
   nvd_api_key: { file: ./secrets/nvd_api_key }
   zap_api_key: { file: ./secrets/zap_api_key }
   ldap_bind_password: { file: ./secrets/ldap_bind_password }
+  portal_app_key: { file: ./secrets/portal_app_key }
