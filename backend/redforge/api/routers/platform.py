@@ -46,7 +46,7 @@ def agents(db: Session = Depends(get_db), _: User = Depends(require("read"))):
                       for t in d["tools"]],
             "model": {"provider": route.provider, "model": route.model, "enabled": route.enabled},
             "metrics": {"tasks_total": total, "by_status": s,
-                        "success_rate": round(done / max(1, total - s.get("skipped", 0) - s.get("cancelled", 0)), 3) if total else None,
+                        "success_rate": round(done / executed, 3) if (executed := total - s.get("skipped", 0) - s.get("cancelled", 0)) > 0 else None,
                         "avg_duration_ms": int(stats[cls.name][0]) if cls.name in stats and stats[cls.name][0] else None,
                         "last_run": stats[cls.name][1].isoformat() if cls.name in stats and stats[cls.name][1] else None,
                         "findings": findings.get(cls.name, 0), "validated": validated.get(cls.name, 0),

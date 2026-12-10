@@ -1,0 +1,97 @@
+# REDFORGE AI — local-first deployment
+#   1. ./scripts/init-secrets.sh
+#   2. docker compose up -d --build                  (core platform)
+#   3. docker compose --profile llm up -d             (adds Ollama)   then: docker compose exec ollama ollama pull qwen3:8b
+#   4. docker compose --profile zap up -d             (adds OWASP ZAP daemon)
+name: redforge
+
+x-backend-env: &backend-env
+  REDFORGE_ENV: production
+  REDFORGE_DATABASE_URL: postgresql+psycopg://redforge:${POSTGRES_PASSWORD:-redforge}@postgres:5432/redforge
+  REDFORGE_REDIS_URL: redis://redis:6379/0
+  REDFORGE_EXECUTOR: celery
+  REDFORGE_MAX_PARALLEL_TASKS: ${REDFORGE_MAX_PARALLEL_TASKS:-4}
+  REDFORGE_JWT_SECRET_FILE: /run/secrets/jwt_secret
+  REDFORGE_BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+  REDFORGE_NVD_API_KEY_FILE: /run/secrets/nvd_api_key
+  REDFORGE_ZAP_API_KEY_FILE: /run/secrets/zap_api_key
+  REDFORGE_LDAP_BIND_PASSWORD_FILE: /run/secrets/ldap_bind_password
+  REDFORGE_OLLAMA_URL: ${REDFORGE_OLLAMA_URL:-http://ollama:11434}
+  REDFORGE_DEFAULT_LLM_MODEL: ${REDFORGE_DEFAULT_LLM_MODEL:-qwen3:8b}
+  REDFORGE_ZAP_URL: ${REDFORGE_ZAP_URL:-}
+  REDFORGE_BURP_URL: ${REDFORGE_BURP_URL:-}
+  REDFORGE_PUBLIC_BASE_URL: ${REDFORGE_PUBLIC_BASE_URL:-http://localhost:8080}
+  REDFORGE_CORS_ORIGINS: ${REDFORGE_PUBLIC_BASE_URL:-http://localhost:8080}
+
+x-backend-secrets: &backend-secrets [jwt_secret, admin_password, nvd_api_key, zap_api_key, ldap_bind_password]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: redforge
+      POSTGRES_USER: redforge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-redforge}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U redforge"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+
+  api:
+    build: { context: ./backend }
+    image: redforge/backend:latest
+    environment: *backend-env
+    secrets: *backend-secrets
+    volumes: [rfdata:/data]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+
+  worker:
+    image: redforge/backend:latest
+    command: ["celery", "-A", "redforge.worker", "worker", "-l", "info", "-Q", "missions,agents", "--concurrency", "${REDFORGE_MAX_PARALLEL_TASKS:-4}"]
+    environment: *backend-env
+    secrets: *backend-secrets
+    volumes: [rfdata:/data]
+    depends_on:
+      api: { condition: service_started }
+    # Needed only for nmap SYN/OS detection; REDFORGE uses TCP connect scans so no extra capabilities are required.
+    restart: unless-stopped
+
+  frontend:
+    build: { context: ./frontend }
+    depends_on: [api]
+    ports: ["127.0.0.1:8080:80"]
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [llm]
+    volumes: [ollama:/root/.ollama]
+    ports: ["127.0.0.1:11434:11434"]
+    restart: unless-stopped
+    # GPU: uncomment for NVIDIA
+    # deploy: { resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } } }
+
+  zap:
+    image: zaproxy/zap-stable:latest
+    profiles: [zap]
+    command: ["zap.sh", "-daemon", "-host", "0.0.0.0", "-port", "8090", "-config", "api.addrs.addr.name=.*", "-config", "api.addrs.addr.regex=true", "-config", "api.key=${ZAP_API_KEY:-change-me}"]
+    restart: unless-stopped
+
+volumes: { pgdata: {}, redisdata: {}, rfdata: {}, ollama: {} }
+
+secrets:
+  jwt_secret: { file: ./secrets/jwt_secret }
+  admin_password: { file: ./secrets/admin_password }
+  nvd_api_key: { file: ./secrets/nvd_api_key }
+  zap_api_key: { file: ./secrets/zap_api_key }
+  ldap_bind_password: { file: ./secrets/ldap_bind_password }

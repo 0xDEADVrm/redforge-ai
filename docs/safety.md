@@ -1,0 +1,27 @@
+# Safety controls
+
+These controls are enforced in code on every tool call. Nothing an LLM produces is ever used as authorisation, a
+scope decision or a finding.
+
+| Requirement | Enforcement |
+|---|---|
+| Explicit authorisation per assessment | An engagement needs a rules-of-engagement reference, an authorised contact and a time window, and an approver other than its creator must approve it (`engagements.py` decision). `ScopeGuard.assert_authorized` runs before every tool call and checks status and window. |
+| Scope validation before execution | `ScopeGuard.check` validates each target against the allowlist. Exclusions win, CIDR containment is version-aware, wildcards match subdomains only. A target out of scope raises `ScopeViolation` (not retried, audited). Tool outputs are filtered back through scope before they reach memory. |
+| Allowlisted assets only | Scope entries are explicit. Over-broad entries (`0.0.0.0/0`, `*.com`, networks larger than /16 for IPv4 or /48 for IPv6) are rejected at input. Cloud tools check the live account or project ID against scope (e.g. AWS STS `get-caller-identity`). |
+| Read-only recon by default | `allow_active_recon` and `allow_active_validation` are both false by default. Passive tools (DNS, CT, intel feeds) are the only ones permitted unless the engagement opts in. `engagement_permits(action_class)` is checked per call. |
+| Human approval before active validation | `ACTIVE_VALIDATION` tools need an approved `Approval` whose target list covers the call's targets. Approvals are bound to the task and to exact targets. The mission's creator can't approve its own validation (admins excepted). |
+| No destructive exploitation | There is no destructive action class. nmap runs `-sT -sV` with a safe NSE allowlist, nuclei excludes `intrusive,dos,fuzz,…` tags, validation checks are read-only HTTP assertions or a single non-intrusive template, and `assert_safe_arguments` rejects dangerous flags. |
+| No persistence, stealth or lateral movement | No such tools exist. Red team emulation produces plans and tracking only; it never executes procedures. |
+| No credential theft or real phishing | Campaigns are awareness drafts. The landing page is static education with no forms and nothing that captures input. The platform sends no email, and recipient lists must be in scoped email domains. |
+| Rate limits and timeouts | A token-bucket limiter per engagement (`rate_limit_rps`). Every external process runs with a timeout and its process group is killed when the timeout expires. |
+| Immutable audit trail | Each `audit_log` row holds the hash of the previous row. Database triggers reject UPDATE and DELETE on PostgreSQL and SQLite. Check the chain with `GET /api/audit/verify` or `redforge.cli verify-audit`. |
+| Evidence integrity | Evidence is content-addressed by SHA-256, stored write-once with mode 0440, and re-hashed on every read. A mismatch is reported, never served silently. |
+| Secrets management | Secrets come from `*_FILE` variables (Docker secrets) or the environment, never from the database or the UI. Production refuses to start without a JWT secret. Sensitive response bodies (e.g. `.env`) are recorded as present without storing their contents. |
+| Tool permissions and isolation | Each agent has its own tool allowlist and its own LLM route. Containers run as a non-root user, and the API image needs no extra capabilities (`-sT`, so no raw sockets). |
+| No fabricated results | A missing binary, service or credential makes the tool return `None`. The agent then reports `integration_unavailable`, the task is marked `partial`, and the report lists it under "Unavailable integrations". |
+
+## Two-person rules
+
+- Engagement approval: approver or admin, and not the creator.
+- Validation approval: approver or admin, and not the mission's creator unless they are an admin.
+- Campaign activation: approver or admin.

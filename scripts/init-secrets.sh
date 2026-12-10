@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Creates ./secrets with strong random values (never committed). Re-running keeps existing files.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p secrets && chmod 700 secrets
+gen() { [ -s "secrets/$1" ] || { head -c 48 /dev/urandom | base64 | tr -d '\n/+=' | head -c "$2" > "secrets/$1"; chmod 600 "secrets/$1"; echo "created secrets/$1"; }; }
+gen jwt_secret 64
+gen admin_password 24
+gen zap_api_key 32
+for f in nvd_api_key ldap_bind_password; do [ -e "secrets/$f" ] || { : > "secrets/$f"; chmod 600 "secrets/$f"; echo "created empty secrets/$f (optional)"; }; done
+echo
+echo "Initial admin user: admin / $(cat secrets/admin_password)"
+echo "Change it after first login (Settings → Users)."
