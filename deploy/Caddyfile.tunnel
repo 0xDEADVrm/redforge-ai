@@ -1,0 +1,23 @@
+# REDFORGE AI behind a Cloudflare Tunnel (docker-compose.tunnel.yml).
+# Cloudflare terminates HTTPS; cloudflared forwards to Caddy over plain HTTP on the internal network.
+{
+	auto_https off
+	servers {
+		# Requests arrive from the cloudflared container; take the visitor's IP from Cloudflare's header
+		# so the API's login lockout and audit log see the real client.
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+}
+
+import hardening.caddy
+
+http://{$REDFORGE_DOMAIN} {
+	import hardening
+	reverse_proxy frontend:80
+}
+
+http://{$PORTAL_DOMAIN} {
+	import hardening
+	reverse_proxy portal:8080
+}

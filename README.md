@@ -283,6 +283,9 @@ Caddy issues Let's Encrypt certificates automatically and is the only exposed se
 browser login gate (basic auth), and the app logins have brute-force lockout, HSTS and secure cookies. See the full guide, covering DNS, firewall and hardening:
 **[docs/deployment.md](docs/deployment.md)**.
 
+Prefer no open ports? Add `-f docker-compose.tunnel.yml` to publish through a **Cloudflare Tunnel** instead (works from
+a home Kali box behind NAT).
+
 ### 🐉 Bare metal on Kali
 
 ```bash
@@ -419,10 +422,11 @@ redforge-ai/
 ├── frontend/src/        # React command center (15 pages)
 ├── portal/              # Laravel 11 operations portal (Blade, PHPUnit feature tests)
 ├── docs/                # architecture · safety · operations · API · operator guide
-├── deploy/              # Caddyfile for the public HTTPS deployment
+├── deploy/              # Caddy configs: public HTTPS and Cloudflare Tunnel modes
 ├── scripts/             # init-secrets.sh · edge-auth.sh
 ├── docker-compose.yml   # local stack
-└── docker-compose.public.yml  # public override: Caddy, HTTPS, login gate
+├── docker-compose.public.yml  # public override: Caddy, HTTPS, login gate
+└── docker-compose.tunnel.yml  # Cloudflare Tunnel override (no open ports)
 ```
 
 ---

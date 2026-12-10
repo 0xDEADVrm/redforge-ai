@@ -1,0 +1,27 @@
+# Publish REDFORGE through a Cloudflare Tunnel instead of open ports (use together with the public override):
+#   docker compose -f docker-compose.yml -f docker-compose.public.yml -f docker-compose.tunnel.yml up -d --build
+# No inbound ports: cloudflared dials out to Cloudflare, which serves HTTPS for REDFORGE_DOMAIN and PORTAL_DOMAIN.
+# The tunnel's public hostnames must route both names to http://caddy:80 (see docs/deployment.md).
+services:
+  caddy:
+    ports: !reset []
+    environment:
+      ACME_EMAIL: unused-in-tunnel-mode@localhost
+    volumes: !override
+      - ./deploy/Caddyfile.tunnel:/etc/caddy/Caddyfile:ro
+      - ./deploy/hardening.caddy:/etc/caddy/hardening.caddy:ro
+      - ./secrets/edge_auth.caddy:/etc/caddy/edge_auth.caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN_FILE: /run/secrets/cloudflare_tunnel_token
+    secrets: [cloudflare_tunnel_token]
+    depends_on: [caddy]
+
+secrets:
+  cloudflare_tunnel_token: { file: ./secrets/cloudflare_tunnel_token }

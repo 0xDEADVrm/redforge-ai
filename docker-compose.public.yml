@@ -12,6 +12,7 @@ services:
       PORTAL_DOMAIN: ${PORTAL_DOMAIN:?set PORTAL_DOMAIN in .env}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/hardening.caddy:/etc/caddy/hardening.caddy:ro
       - ./secrets/edge_auth.caddy:/etc/caddy/edge_auth.caddy:ro   # created by scripts/edge-auth.sh
       - caddy_data:/data
       - caddy_config:/config

@@ -125,6 +125,51 @@ docker compose -f docker-compose.yml -f docker-compose.public.yml restart caddy
 2. Change the admin password, or disable the bootstrap admin once you have another admin account.
 3. Check that **Settings → Audit → Verify chain** reports the chain as intact.
 
+## Alternative: Cloudflare Tunnel (no open ports)
+
+If `varmaa.me` is on Cloudflare, you can publish REDFORGE through a **Cloudflare Tunnel** instead of opening ports
+80 and 443. The `cloudflared` container dials out to Cloudflare, which serves HTTPS at its edge. This works from a home
+Kali machine behind NAT, with no public IP and no firewall changes.
+
+```
+Browser ──HTTPS──▶ Cloudflare edge ──tunnel──▶ cloudflared ──HTTP──▶ Caddy (login gate, headers) ──▶ frontend / portal
+```
+
+### 1. Create the tunnel and its routes
+
+In the Cloudflare dashboard, go to **Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared**, name it
+`redforge`, and add two **public hostnames**:
+
+| Public hostname | Service |
+|---|---|
+| `redforge.varmaa.me` | `HTTP` · `caddy:80` |
+| `portal.varmaa.me` | `HTTP` · `caddy:80` |
+
+Cloudflare creates the proxied DNS records automatically. Then copy the tunnel **token**: the long value after
+`--token` in the install command.
+
+### 2. Start REDFORGE with the tunnel override
+
+```bash
+./scripts/init-secrets.sh
+printf '%s' '<tunnel token>' > secrets/cloudflare_tunnel_token
+# .env: REDFORGE_DOMAIN=redforge.varmaa.me  PORTAL_DOMAIN=portal.varmaa.me
+docker compose -f docker-compose.yml -f docker-compose.public.yml -f docker-compose.tunnel.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.public.yml -f docker-compose.tunnel.yml logs -f cloudflared   # "Registered tunnel connection"
+```
+
+In tunnel mode:
+
+- **No ports are published.** Caddy serves plain HTTP on the internal network only (`deploy/Caddyfile.tunnel`).
+- **The same protections apply.** The browser login gate, security headers, HSTS and token redaction come from
+  `deploy/hardening.caddy`, shared with the direct-HTTPS mode.
+- **The real visitor IP is kept.** Caddy reads Cloudflare's `CF-Connecting-IP` header, so the login lockout and the
+  audit log record the visitor's IP rather than the tunnel's.
+- **SSL/TLS mode:** keep the zone on **Full** or **Full (strict)**. Cloudflare-to-tunnel traffic is already encrypted
+  by the tunnel itself.
+- **Optional:** add a Cloudflare Access policy in front of both hostnames (Zero Trust → Access → Applications) to
+  replace or complement the basic-auth gate with SSO and email one-time codes.
+
 ## Hardening
 
 Built in:
